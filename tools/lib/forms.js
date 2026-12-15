@@ -1,29 +1,24 @@
-// The ASCII renderer of mkuch.pl (src/lib/ascii-transform.js in the portfolio repository).
-// One difference: a frame call can set pitch and roll, so build.mjs can close the loop.
+// The three forms of the figure on mkuch.pl: a tangle, a ribbon and a cube.
+// Positions, normals and light follow src/lib/ascii-transform.js of the portfolio repository.
+// Three differences: the samples are denser, a view is a square grid of brightness values and
+// not characters, and the faces of the complete cube have flat tones.
 
-export const TRANSFORM_COLS = 68
-export const TRANSFORM_ROWS = 36
-const RAMP = ' .,:;=+*#%@'
-const RAMP_CODES = Uint8Array.from(RAMP, character => character.charCodeAt(0))
 const TAU = Math.PI * 2
-const steps = 36
 // Fields of one sample: ribbon xyz, cube xyz, ribbon normal, cube normal, cube edge flag,
 // tangle xyz, tangle normal, reveal threshold.
 const STRIDE = 20
-const LINE = TRANSFORM_COLS + 1
 
 const noise = seed => {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453
   return value - Math.floor(value)
 }
 
-// The same samples have tangled, ribbon, and cube positions. Compute all three once,
-// on first use, into one flat array; frames only blend, rotate, and shade them.
-// The angle terms depend only on face and column, so they are computed once per column.
-let samples
-function getSamples() {
-  if (samples) return samples
-  samples = new Float64Array(6 * steps * steps * STRIDE)
+// The same samples have tangle, ribbon and cube positions. `steps` samples per side of each
+// of the six surface patches.
+function sampleForms(steps) {
+  const samples = new Float64Array(6 * steps * steps * STRIDE)
+  // A cube edge is a band of this many samples, so its width does not depend on the density.
+  const edge = Math.max(1, Math.round(steps / 36))
   for (let face = 0; face < 6; face++) {
     for (let col = 0; col < steps; col++) {
       const u = col / (steps - 1)
@@ -60,9 +55,7 @@ function getSamples() {
         const tangledLength = Math.hypot(tangled0, tangled1, tangled2)
         const bound = Math.min(1, 1.28 / tangledLength)
         const normalLength = tangledLength || 1
-        // Samples stay in face, row, column order: the depth test keeps the first point on a tie.
         const o = seed * STRIDE
-        // Ribbon position.
         samples[o] = radius * c
         samples[o + 1] = radius * s
         samples[o + 2] = w * halfS
@@ -76,7 +69,7 @@ function getSamples() {
         samples[o + 9] = face === 0 ? 1 : face === 1 ? -1 : 0
         samples[o + 10] = face === 2 ? 1 : face === 3 ? -1 : 0
         samples[o + 11] = face === 4 ? 1 : face === 5 ? -1 : 0
-        samples[o + 12] = Number(row === 0 || col === 0 || row === steps - 1 || col === steps - 1)
+        samples[o + 12] = Number(row < edge || col < edge || row >= steps - edge || col >= steps - edge)
         samples[o + 13] = tangled0 * bound
         samples[o + 14] = tangled1 * bound
         samples[o + 15] = tangled2 * bound
@@ -90,25 +83,24 @@ function getSamples() {
   return samples
 }
 
-function smooth(from, to, value) {
-  const t = Math.max(0, Math.min(1, (value - from) / (to - from)))
-  return t * t * (3 - 2 * t)
-}
+// The weights of one form. A view can also mix them.
+export const TANGLE = { tangle: 1, ribbon: 0, cube: 0 }
+export const RIBBON = { tangle: 0, ribbon: 1, cube: 0 }
+export const CUBE = { tangle: 0, ribbon: 0, cube: 1 }
 
-// Each renderer owns its buffers: a frame allocates only the returned string.
-export function createAsciiTransform() {
-  const points = getSamples()
-  const depth = new Float32Array(TRANSFORM_COLS * TRANSFORM_ROWS)
-  // The frame text: rows of character codes separated by line feeds.
-  const text = new Uint8Array(TRANSFORM_ROWS * LINE - 1)
-  const decoder = new TextDecoder()
-  return (time, turn = 0, pitch = 0.55 + Math.sin(time * 0.17) * 0.12, roll = -0.16 + Math.sin(time * 0.13) * 0.12) => {
-    const phase = time % 18
-    const reset = smooth(13.5, 17, phase)
-    const chaos = 1 - smooth(2.5, 5.5, phase) + reset
-    const packed = smooth(7.5, 10.5, phase) * (1 - reset)
-    const ribbon = Math.max(0, 1 - chaos - packed)
-    const yaw = time * 0.34 + turn + 0.3
+// Face 0 to 5 of the cube is +x, -x, +y, -y, +z, -z.
+const FACE_NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+// The visible faces of the complete cube, from the darkest to the lightest. In a 4 by 4 dither
+// each of these tones is one even pattern; the middle one is the checker of the bars.
+const FACE_TONES = [0.25, 0.5, 0.875]
+
+// Returns a function that draws one view into a grid of `size` by `size` cells.
+// A cell is 0 where the figure is absent, else a brightness from 0.1 to 1.
+// `scale` is the number of cells for one unit of the model.
+export function createForms({ size, scale, steps }) {
+  const points = sampleForms(steps)
+  const depth = new Float32Array(size * size)
+  return ({ tangle, ribbon, cube }, yaw, pitch, roll) => {
     const cy = Math.cos(yaw), sy = Math.sin(yaw)
     const cx = Math.cos(pitch), sx = Math.sin(pitch)
     const cz = Math.cos(roll), sz = Math.sin(roll)
@@ -116,39 +108,45 @@ export function createAsciiTransform() {
     const m00 = cz * cy - sz * sx * sy, m01 = -sz * cx, m02 = cz * sy + sz * sx * cy
     const m10 = sz * cy + cz * sx * sy, m11 = cz * cx, m12 = sz * sy - cz * sx * cy
     const m20 = -cx * sy, m21 = sx, m22 = cx * cy
-    // Reveal the surface gradually as the loose strands become ordered.
-    const hidden = chaos * 0.82
-    const edges = packed > 0.92
-    text.fill(32)
-    for (let row = 1; row < TRANSFORM_ROWS; row++) text[row * LINE - 1] = 10
+    // The tangle shows only a part of the samples, as loose strands.
+    const hidden = tangle * 0.92
+    const edges = cube > 0.92
+    const light = (nx, ny, nz) => (m00 * nx + m01 * ny + m02 * nz) * -0.45
+      + (m10 * nx + m11 * ny + m12 * nz) * 0.55
+      + (m20 * nx + m21 * ny + m22 * nz) * 0.7
+    let tones
+    if (cube === 1) {
+      const visible = FACE_NORMALS.map((normal, face) => ({ face, normal }))
+        .filter(({ normal: [nx, ny, nz] }) => m20 * nx + m21 * ny + m22 * nz > 0)
+        .sort((a, b) => light(...a.normal) - light(...b.normal))
+      tones = new Float32Array(6)
+      visible.forEach(({ face }, i) => { tones[face] = FACE_TONES[FACE_TONES.length - visible.length + i] })
+    }
+    const faceSpan = points.length / 6
+    const view = new Float32Array(size * size)
     depth.fill(-Infinity)
     for (let o = 0; o < points.length; o += STRIDE) {
       if (points[o + 19] < hidden) continue
-      const x = points[o] * ribbon + points[o + 3] * packed + points[o + 13] * chaos
-      const y = points[o + 1] * ribbon + points[o + 4] * packed + points[o + 14] * chaos
-      const z = points[o + 2] * ribbon + points[o + 5] * packed + points[o + 15] * chaos
+      const x = points[o] * ribbon + points[o + 3] * cube + points[o + 13] * tangle
+      const y = points[o + 1] * ribbon + points[o + 4] * cube + points[o + 14] * tangle
+      const z = points[o + 2] * ribbon + points[o + 5] * cube + points[o + 15] * tangle
       const rx = m00 * x + m01 * y + m02 * z
       const ry = m10 * x + m11 * y + m12 * z
       const rz = m20 * x + m21 * y + m22 * z
       const perspective = 4 / (4.5 - rz)
-      const px = Math.round(TRANSFORM_COLS / 2 + rx * perspective * 22.8)
-      const py = Math.round(TRANSFORM_ROWS / 2 - ry * perspective * 13)
-      if (px < 0 || px >= TRANSFORM_COLS || py < 0 || py >= TRANSFORM_ROWS) continue
-      const index = py * TRANSFORM_COLS + px
+      const px = Math.round(size / 2 + rx * perspective * scale)
+      const py = Math.round(size / 2 - ry * perspective * scale)
+      if (px < 0 || px >= size || py < 0 || py >= size) continue
+      const index = py * size + px
       if (rz <= depth[index]) continue
-      const nx = points[o + 6] * ribbon + points[o + 9] * packed + points[o + 16] * chaos
-      const ny = points[o + 7] * ribbon + points[o + 10] * packed + points[o + 17] * chaos
-      const nz = points[o + 8] * ribbon + points[o + 11] * packed + points[o + 18] * chaos
+      const nx = points[o + 6] * ribbon + points[o + 9] * cube + points[o + 16] * tangle
+      const ny = points[o + 7] * ribbon + points[o + 10] * cube + points[o + 17] * tangle
+      const nz = points[o + 8] * ribbon + points[o + 11] * cube + points[o + 18] * tangle
       const inverseLength = 1 / (Math.hypot(nx, ny, nz) || 1)
-      const light = ((m00 * nx + m01 * ny + m02 * nz) * -0.45
-        + (m10 * nx + m11 * ny + m12 * nz) * 0.55
-        + (m20 * nx + m21 * ny + m22 * nz) * 0.7) * inverseLength
-      const shade = 0.24 + Math.max(0, light) * 0.65 + (rz + 1.5) * 0.035 + (points[o + 19] - 0.5) * chaos * 0.3
-      text[index + py] = edges && points[o + 12] ? 64
-        : RAMP_CODES[Math.min(RAMP.length - 1, Math.max(1, Math.floor(shade * (RAMP.length - 1))))]
+      const shade = 0.24 + Math.max(0, light(nx, ny, nz) * inverseLength) * 0.65 + (rz + 1.5) * 0.035 + (points[o + 19] - 0.5) * tangle * 0.3
+      view[index] = edges && points[o + 12] ? 1 : tones ? tones[Math.floor(o / faceSpan)] : Math.min(1, Math.max(0.1, shade))
       depth[index] = rz
     }
-    return decoder.decode(text)
+    return view
   }
 }
-

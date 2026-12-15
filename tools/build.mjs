@@ -3,11 +3,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { performance, profile } from './data.mjs'
-import { createAsciiTransform, TRANSFORM_COLS, TRANSFORM_ROWS } from './lib/ascii-transform.js'
-import { fonts, measure, Sheet, subsetFont, wrap } from './lib/type.mjs'
+import { createForms, CUBE, RIBBON, TANGLE } from './lib/forms.js'
+import { fonts, measure, Sheet, wrap } from './lib/type.mjs'
 
 // Colors and type follow DESIGN.md of mkuch.pl.
-const color = { ground: '#1a1b26', line: '#343b52', ink: '#e1e6f3', muted: '#a4aec8', signal: '#8fb1fb', ascii: '#c0cae6' }
+const color = { ground: '#1a1b26', line: '#343b52', ink: '#e1e6f3', muted: '#a4aec8', signal: '#8fb1fb' }
 const RADIUS = 8
 // The README column is 846px wide on a GitHub profile. The narrow layout is for phones.
 const WIDE = 846
@@ -43,73 +43,108 @@ function svg({ width, height, title, sheet, css = '', top = false, bottom = fals
     + `${css && `<style>${css}</style>`}${sheet.defs}${ground(width, height, top, bottom)}${body}</svg>\n`
 }
 
-// ASCII figure: the frames of one cycle, as real text in a small embedded font.
+// The figure: three still views of one model in 1-bit ordered dither, the material of mkuch.pl.
+// One view dissolves into the next, dot by dot in the order of the dither matrix. Nothing
+// moves, so the loop is the same for visitors who ask for reduced motion. The loop runs a few
+// times and stops on the last view. Where animation does not run at all, the image shows that
+// view from the start.
 
-const CYCLE = 18 // seconds for tangle, ribbon, cube and back
-const FPS = 10
-const RAMP = ' .,:;=+*#%@'
-// The cube, for visitors who prefer reduced motion.
-const STILL = 12 * FPS
-// Width over height of a character cell, as in the CSS of mkuch.pl (8.2px/1.05 IBM Plex Mono).
-const ADVANCE = 0.6
-const LINE = 1.05
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+const LEVELS = 16
+const GRID = 124 // cells per side of a view before the crop
+const VIEWS = [
+  // form, yaw, pitch, roll, seconds from the start of its dissolve to the start of the next
+  [TANGLE, 0.65, 0.55, -0.1, 5.2],
+  [RIBBON, 2.9, 0.6, -0.1, 5.4],
+  [CUBE, 0.85, 0.55, -0.14, 7.4],
+]
+const CYCLE = VIEWS.reduce((sum, view) => sum + view[4], 0)
+const DISSOLVE = 2 // seconds for the 16 steps from one view to the next
+// At load, the last view is already complete and stays for this many seconds.
+const FIRST_HOLD = 3.4
+// The animation ends after this many cycles and one more second, with the last view complete.
+// After that the browser does no more work for the image.
+const RUNS = 5
+const STOP = RUNS * CYCLE + 1
 
-function asciiFrames() {
-  const render = createAsciiTransform()
-  const frames = []
-  for (let k = 0; k < CYCLE * FPS; k++) {
-    const time = k / FPS
-    const angle = Math.PI * 2 * time / CYCLE
-    // One turn per cycle, with a pitch and roll that return to their start: the loop has no jump.
-    frames.push(render(time, angle - time * 0.34, 0.55 + Math.sin(angle) * 0.12, -0.16 + Math.sin(angle + 1.3) * 0.12).split('\n'))
-  }
-  return frames
-}
-
-// The cells that hold a character in some frame. The grid has empty margins around them.
-function inkBounds(frames) {
-  const bounds = { left: TRANSFORM_COLS, right: 0, top: TRANSFORM_ROWS, bottom: 0 }
-  for (const rows of frames) {
-    rows.forEach((row, i) => {
-      const start = row.search(/\S/)
-      if (start < 0) return
-      bounds.left = Math.min(bounds.left, start)
-      bounds.right = Math.max(bounds.right, row.trimEnd().length)
-      bounds.top = Math.min(bounds.top, i)
-      bounds.bottom = Math.max(bounds.bottom, i + 1)
-    })
-  }
-  return bounds
-}
-
-// Draws the figure with its ink `width` wide. `place` gets the ink height and returns the
-// top left corner of the ink.
-function figure(frames, width, place) {
-  const ink = inkBounds(frames)
-  const size = round(width / (ink.right - ink.left) / ADVANCE)
-  const advance = size * ADVANCE
-  const line = size * LINE
-  const height = (ink.bottom - ink.top) * line
-  const [left, top] = place(height)
-  const x = left - ink.left * advance
-  const y = top - ink.top * line
-  let texts = ''
-  frames.forEach((rows, k) => {
-    let spans = ''
-    rows.forEach((row, i) => {
-      const start = row.search(/\S/)
-      if (start >= 0) spans += `<tspan x="${round(x + start * advance)}" y="${round(y + i * line + size * 0.88)}">${row.trimEnd().slice(start)}</tspan>`
-    })
-    texts += `<text class="f"${k ? ` style="animation-delay:${k / FPS}s"` : ''}>${spans}</text>`
+// The lit cells of each view, cropped to a common box and centered in it.
+function ditherViews() {
+  const draw = createForms({ size: GRID, scale: 47, steps: 130 })
+  const views = VIEWS.map(([form, yaw, pitch, roll]) => {
+    const cells = draw(form, yaw, pitch, roll)
+    const box = { left: GRID, right: 0, top: GRID, bottom: 0 }
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        if (!cells[y * GRID + x]) continue
+        box.left = Math.min(box.left, x)
+        box.right = Math.max(box.right, x + 1)
+        box.top = Math.min(box.top, y)
+        box.bottom = Math.max(box.bottom, y + 1)
+      }
+    }
+    return { cells, box }
   })
-  const shown = 100 / frames.length
+  const width = Math.max(...views.map(({ box }) => box.right - box.left))
+  const height = Math.max(...views.map(({ box }) => box.bottom - box.top))
   return {
+    width,
     height,
-    css: `@font-face{font-family:Ramp;src:url(data:font/otf;base64,${subsetFont(fonts.mono, RAMP, 'Ramp')})}`
-      + `.f{visibility:hidden;font:${size}px Ramp,ui-monospace,'SF Mono',Menlo,'DejaVu Sans Mono','Liberation Mono','Lucida Console','Courier New',monospace;fill:${color.ascii};white-space:pre;animation:f ${CYCLE}s step-end infinite}`
-      + `@keyframes f{0%{visibility:visible}${shown.toFixed(6)}%,to{visibility:hidden}}`
-      + `${REDUCED}{.f{animation:none}.f:nth-of-type(${STILL + 1}){visibility:visible}}`,
-    body: `<g xml:space="preserve">${texts}</g>`,
+    // One path per view and dither level. A dot is a stroke one cell long and one cell wide.
+    paths: views.map(({ cells, box }) => {
+      const dx = Math.floor((width - box.right + box.left) / 2) - box.left
+      const dy = Math.floor((height - box.bottom + box.top) / 2) - box.top
+      const paths = Array(LEVELS).fill('')
+      const lastX = Array(LEVELS).fill(0)
+      for (let y = box.top; y < box.bottom; y++) {
+        const started = Array(LEVELS).fill(false)
+        for (let x = box.left; x < box.right; x++) {
+          const level = BAYER[(y + dy) & 3][(x + dx) & 3]
+          if (cells[y * GRID + x] * LEVELS <= level + 0.5) continue
+          paths[level] += started[level] ? `m${x + dx - lastX[level] - 1} 0h1` : `M${x + dx} ${y + dy}.5h1`
+          started[level] = true
+          lastX[level] = x + dx
+        }
+      }
+      return paths
+    }),
+  }
+}
+
+// Draws the figure with a dot of `cell` px. `place` gets the size and returns the top left corner.
+function figure(views, cell, place) {
+  const width = views.width * cell
+  const height = views.height * cell
+  const [x, y] = place(width, height)
+  const step = DISSOLVE / LEVELS
+  // The first view starts its dissolve when the hold of the last view ends.
+  let start = FIRST_HOLD
+  let paths = ''
+  let css = `.v{animation:${CYCLE}s step-end}`
+  views.paths.forEach((levels, i) => {
+    // A level of this view goes off at the instant the same level of the next view comes on.
+    // The percentage is rounded up: a dot of both views for an instant, never a gap.
+    const shown = Math.ceil(VIEWS[i][4] / CYCLE * 1e6) / 1e4
+    // Without animation only the last view shows.
+    css += `.v${i}{animation-name:v${i}${i < VIEWS.length - 1 ? ';visibility:hidden' : ''}}`
+      + `@keyframes v${i}{0%{visibility:visible}${shown}%,to{visibility:hidden}}`
+    levels.forEach((d, level) => {
+      // A negative delay puts every path inside its cycle at load: no path waits in its base style.
+      // The count of iterations is a fraction, so that every path ends at the same instant.
+      const delay = (start + level * step) % CYCLE - CYCLE
+      if (d) paths += `<path class="v v${i}" style="animation-delay:${+delay.toFixed(3)}s;animation-iteration-count:${+((STOP - delay) / CYCLE).toFixed(4)}" d="${d}"/>`
+    })
+    start += VIEWS[i][4]
+  })
+  // Chrome stops the repaint of an image in a page when its next change is seconds away: with
+  // only the steps above, the figure stayed on its first view (measured in Chrome 160 with a
+  // hold of 3.4 s; a change every 0.5 s did not stop). This animation of an element that is
+  // not drawn keeps the image active until the end.
+  const keepAlive = `<defs><rect width="1" height="1"><animate attributeName="x" from="0" to="1" dur="1s" repeatCount="${STOP}"/></rect></defs>`
+  return {
+    width,
+    height,
+    css,
+    body: `${keepAlive}<g transform="translate(${round(x)} ${round(y)}) scale(${+cell.toFixed(4)})" fill="none" stroke="${color.signal}">${paths}</g>`,
   }
 }
 
@@ -119,7 +154,7 @@ function display(sheet, text, x, y, size) {
   return sheet.text(text, x - bearing + 1, y, bold(size, -0.055))
 }
 
-function hero(frames, narrow) {
+function hero(views, narrow) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
@@ -130,15 +165,15 @@ function hero(frames, narrow) {
     body = sheet.text(profile.name, pad, 42, bold(15)) + sheet.text(profile.role, pad, 62, sans(13))
       + profile.headline.map((line, i) => display(sheet, line, pad, 116 + i * 46, 46)).join('')
       + profile.lines.map((line, i) => sheet.text(line, pad, 196 + i * 19, sans(13))).join('')
-    const artWidth = 236
-    art = figure(frames, artWidth, () => [(width - artWidth) / 2, 244])
+    art = figure(views, 236 / views.width, artWidth => [(width - artWidth) / 2, 244])
     height = 244 + art.height + 26
   } else {
-    // The figure takes the space at the right of the longest heading line.
+    // The figure takes the space at the right of the longest heading line. Its dots are 3px,
+    // so they are sharp at the full width of the column.
     const headingRight = pad + Math.max(...profile.headline.map(line => measure(line, bold(76, -0.055))))
-    const artWidth = width - pad - headingRight - 24
     height = 392
-    art = figure(frames, artWidth, artHeight => [width - pad - artWidth, (height - artHeight) / 2])
+    art = figure(views, 3, (artWidth, artHeight) => [width - pad - artWidth, (height - artHeight) / 2])
+    if (art.width > width - pad - headingRight - 16) throw new Error('The figure is too wide for the space beside the heading.')
     body = sheet.text(profile.name, pad, 74, bold(16)) + sheet.text(profile.role, pad + measure(profile.name, bold(16)) + 12, 74, sans(15))
       + profile.headline.map((line, i) => display(sheet, line, pad, 172 + i * 76, 76)).join('')
       + profile.lines.map((line, i) => sheet.text(line, pad, 298 + i * 22, sans(15))).join('')
@@ -177,7 +212,9 @@ function comparison(sheet, item, { x, y, gap, track, labelWidth, numberRight }) 
       + `<rect${last ? ' class="a"' : ''} x="${x + labelWidth}" y="${top}" width="${lengths[i]}" height="10" fill="url(#d)"${last ? '' : ' opacity=".43"'}/>`
   })
   // The second bar starts at the length of the first and moves to its own: the change itself.
-  const css = `.a{animation:a 1.2s .9s cubic-bezier(.4,0,.2,1) both}@keyframes a{from{width:${lengths[0]}px}}${REDUCED}{.a{animation:none}}`
+  // It starts at once: a bar that waits for a delayed start can stay at the wrong length when
+  // the browser stops the animation of the image.
+  const css = `.a{animation:a 1.4s cubic-bezier(.5,0,.2,1)}@keyframes a{from{width:${lengths[0]}px}}${REDUCED}{.a{animation:none}}`
   return { body: `${body}<g shape-rendering="crispEdges">${bars}</g>`, css }
 }
 
@@ -251,8 +288,8 @@ function emit(name, href, alt, draw) {
   block.push(`<a href="${href}"><picture><source media="${NARROW_MEDIA}" srcset="assets/${name}-narrow.svg"><img src="assets/${name}.svg" alt="${escape(alt)}" width="100%" align="top"></picture></a>`)
 }
 
-const frames = asciiFrames()
-emit('hero', profile.href, `${profile.name}, ${profile.role}. ${profile.headline.join(' ')} ${profile.lines.join(' ')} An ASCII figure turns from a tangle into a ribbon, then a cube.`, narrow => hero(frames, narrow))
+const views = ditherViews()
+emit('hero', profile.href, `${profile.name}, ${profile.role}. ${profile.headline.join(' ')} ${profile.lines.join(' ')} A dithered figure dissolves from a tangle into a ribbon, then a cube.`, narrow => hero(views, narrow))
 emit('performance', performance.href, performance.heading, heading)
 for (const item of performance.results) emit(`result-${item.id}`, item.href, item.alt, narrow => result(item, narrow))
 emit('note', performance.href, performance.note, note)

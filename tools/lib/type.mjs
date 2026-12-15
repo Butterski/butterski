@@ -99,37 +99,3 @@ export class Sheet {
   }
 }
 
-// A font file with only the given characters, as base64. The ASCII frames stay real text
-// (they are too large as outlines), so they carry this font and fall back to a system face
-// with the same advance.
-export function subsetFont(font, characters, familyName) {
-  const glyphs = [new opentype.Glyph({ name: '.notdef', unicode: 0, advanceWidth: font.charToGlyph(' ').advanceWidth, path: new opentype.Path() })]
-  for (const character of characters) {
-    const glyph = font.charToGlyph(character)
-    glyphs.push(new opentype.Glyph({ name: glyph.name, unicode: character.codePointAt(0), advanceWidth: glyph.advanceWidth, path: glyph.path }))
-  }
-  // The license asks for its notice in the font and for a name without "Plex".
-  const subset = new opentype.Font({
-    familyName,
-    styleName: 'Regular',
-    unitsPerEm: font.unitsPerEm,
-    ascender: font.ascender,
-    descender: font.descender,
-    copyright: 'Glyphs from IBM Plex Mono, Copyright 2017 IBM Corp.',
-    license: 'SIL Open Font License 1.1',
-    licenseURL: 'https://openfontlicense.org',
-    glyphs,
-  })
-  // opentype.js writes the current time into the font. A fixed time gives the same file each build.
-  const RealDate = globalThis.Date
-  globalThis.Date = class extends RealDate {
-    constructor() {
-      super(0)
-    }
-  }
-  try {
-    return Buffer.from(subset.toArrayBuffer()).toString('base64')
-  } finally {
-    globalThis.Date = RealDate
-  }
-}
