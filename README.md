@@ -1,34 +1,27 @@
-<div align="center">
+<!-- panel: tools/build.mjs writes this block from tools/data.mjs -->
+<p align="center">
+<a href="https://mkuch.pl"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/hero-narrow.svg"><img src="assets/hero.svg" alt="Miłosz Kucharski, Cloud &amp; Data Platform Engineer. I speed up the slow slop. Azure &amp; Databricks at Erste Bank Polska. Open-source performance work after hours. An ASCII figure turns from a tangle into a ribbon, then a cube." width="100%" align="top"></picture></a>
+<a href="https://github.com/rkinas/basal/blob/main/CONTRIBUTING.md#contributors-by-pull-request"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/performance-narrow.svg"><img src="assets/performance.svg" alt="Performance, before and after" width="100%" align="top"></picture></a>
+<a href="https://github.com/rkinas/basal/pull/37#issuecomment-6339687829"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/result-memory-narrow.svg"><img src="assets/result-memory.svg" alt="GPU memory after warm-up: 16.6 GB before, 7.3 GB after. basal-2.0-mini, compact batches, H100, validated upstream. Source: basal pull requests 35 and 37." width="100%" align="top"></picture></a>
+<a href="https://github.com/rkinas/basal/pull/29"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/result-throughput-narrow.svg"><img src="assets/result-throughput.svg" alt="Decision throughput: 66.8 decisions per second before, 109.4 after, plus 64 percent. basal-2.0-mini, RTX 4060 Ti 16 GB, 16 clients, single-question workload. Source: basal pull request 29." width="100%" align="top"></picture></a>
+<a href="https://github.com/rkinas/basal/pull/41"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/result-fit-narrow.svg"><img src="assets/result-fit.svg" alt="basal-2.0-4.5B on a 16 GB card: out of memory at graph capture before, ready with 14,424 MiB after start now. RTX 4060 Ti 16 GB, memory-aware CUDA graph capture. Source: basal pull request 41." width="100%" align="top"></picture></a>
+<a href="https://github.com/rkinas/basal/pull/39#issuecomment-6359074464"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/result-compress-narrow.svg"><img src="assets/result-compress.svg" alt="Faster compress: 1.27 to 1.49 times faster on basal-2.0-4.5B, 1.18 to 1.30 times on basal-2.0-mini. Documents of 1.5k to 6k tokens, H100, upstream measurements. Source: basal pull request 39." width="100%" align="top"></picture></a>
+<a href="https://github.com/Butterski/pytest-poolwatch#the-diagnostic-that-matters"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/result-pool-narrow.svg"><img src="assets/result-pool.svg" alt="Async test pool utilization: 34.2 percent before, 73.1 percent after. pytest-asyncio-cooperative, controlled run, fix proposed upstream in pull request 86, which is open. Source: pytest-poolwatch." width="100%" align="top"></picture></a>
+<a href="https://github.com/rkinas/basal/blob/main/CONTRIBUTING.md#contributors-by-pull-request"><picture><source media="(max-width: 680px), (min-width: 768px) and (max-width: 950px)" srcset="assets/note-narrow.svg"><img src="assets/note.svg" alt="Each result applies to the workload and hardware shown. Each row opens its source." width="100%" align="top"></picture></a>
+</p>
+<!-- /panel -->
 
-<img src="assets/hero.svg" alt="Miłosz Kucharski. I speed up the slow slop. An ASCII animation: loose points settle into a ribbon, then a cube." width="100%">
-
-<a href="https://mkuch.pl"><img src="assets/link-site.svg" alt="Website: mkuch.pl" height="60"></a>&nbsp;<a href="https://mkuch.pl/talks"><img src="assets/link-talks.svg" alt="Talks: mkuch.pl/talks" height="60"></a>&nbsp;<a href="https://orcid.org/0009-0000-1516-0937"><img src="assets/link-orcid.svg" alt="Research: ORCID profile" height="60"></a>
-
-</div>
+<p align="center"><a href="https://mkuch.pl">mkuch.pl</a> · <a href="https://mkuch.pl/talks">Talks</a> · <a href="https://orcid.org/0009-0000-1516-0937">ORCID</a></p>
 
 By day I run governed Azure and Databricks platforms in a bank. The rest of the time I take code that works but wastes CPU, GPU and memory, find where the time goes, and replace the waste with the smallest change that holds up.
 
-## Performance, before and after
-
-| | Before | After | Where |
-| --- | --- | --- | --- |
-| basal-2.0-4.5B on a 16 GB GPU | out of memory | starts and serves | RTX 4060 Ti · [PR #41](https://github.com/rkinas/basal/pull/41) |
-| basal-2.0-mini GPU memory | 16.6 GB | **7.3 GB** | H100 · [PR #35](https://github.com/rkinas/basal/pull/35), [#37](https://github.com/rkinas/basal/pull/37) |
-| basal throughput, 16 clients | 66.8 /s | **109.4 /s** | RTX 4060 Ti · [PR #29](https://github.com/rkinas/basal/pull/29) |
-| basal `compress`, long documents | 1× | **up to 1.49×** | H100 · [PR #39](https://github.com/rkinas/basal/pull/39) |
-| One PDF page to Markdown | 9.49 s, 1,905 MiB | **1.09 ms, 7 MiB** | 1 CPU core · [method](https://github.com/Butterski/rayopdf/blob/master/docs/benchmarks.md) |
-| Async test pool utilization | 34.2% | **73.1%** | [upstream PR #86](https://github.com/willemt/pytest-asyncio-cooperative/pull/86) |
-
-> [!NOTE]
-> Each number belongs to the hardware and workload in its row. Every result lists its setup, warm and fresh-process cost, and the cases where other tools win.
-
 ## Work
 
-- **[basal](https://github.com/rkinas/basal)** (contributor): batching, attention paths, CUDA graph memory and performance regression tests. [Credits](https://github.com/rkinas/basal#contributors)
-- **[HLBuilder](https://github.com/Butterski/homelab-builder)**: visual homelab planner with a stateless Go IPAM service. Hundreds of users, live at [hlbldr.com](https://hlbldr.com).
-- **[RayoPDF](https://github.com/Butterski/rayopdf)**: PDF to Markdown and JSON in about 1 ms a page. One C++17 binary, fuzz-tested, 0.944 on opendataloader-bench.
-- **[RayoMD](https://github.com/Butterski/rayomd)**: Markdown to PDF without a browser. 0.447 ms warm, 21.10 ms as a fresh process.
-- **[pytest-poolwatch](https://github.com/Butterski/pytest-poolwatch)**: shows whether your concurrent test pool was actually full. Found a refill bug upstream.
+- [basal](https://github.com/rkinas/basal) is an Apache-2.0 inference engine with a family of Polish and English decision models. I contribute compact batching, attention paths, CUDA graph memory, CPU execution and performance regression tests. [Credits](https://github.com/rkinas/basal#contributors)
+- [HLBuilder](https://github.com/Butterski/homelab-builder) is a visual homelab planner with a stateless Go IPAM service. It has hundreds of users and runs at [hlbldr.com](https://hlbldr.com).
+- [RayoPDF](https://github.com/Butterski/rayopdf) turns PDF into Markdown and JSON in one fuzz-tested C++17 binary. A one-page PDF takes 1.09 ms and 7 MiB as a fresh process. In the project's measurements, docling 2.147.0 without OCR took 9.49 s and 1,905 MiB for the same page ([method](https://github.com/Butterski/rayopdf/blob/master/docs/benchmarks.md)).
+- [RayoMD](https://github.com/Butterski/rayomd) turns Markdown into PDF without a browser. On the repository fixture it takes 0.447 ms warm and 21.10 ms as a fresh process on Windows 11 ([snapshot](https://github.com/Butterski/rayomd/wiki/RayoMD-2.6.0-Performance-Snapshot)).
+- [pytest-poolwatch](https://github.com/Butterski/pytest-poolwatch) shows whether a concurrent test pool was actually full. It found a refill bug in an async scheduler.
 
 ## Research and talks
 
@@ -40,3 +33,5 @@ By day I run governed Azure and Databricks platforms in a bank. The rest of the 
 **Have code that works but is too slow? Show me where it hurts.** [mkuch.pl](https://mkuch.pl)
 
 </div>
+
+<sub>The panel at the top is SVG and CSS, without JavaScript. <a href="tools/build.mjs">tools/build.mjs</a> writes it from one data file.</sub>
