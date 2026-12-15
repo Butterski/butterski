@@ -23,6 +23,11 @@ const sans = (size, fill = color.muted) => ({ font: fonts.sans, size, fill })
 const bold = (size, tracking = 0) => ({ font: fonts.sansBold, size, tracking, fill: color.ink })
 const mono = (size, fill = color.muted) => ({ font: fonts.mono, size, fill })
 
+// Text in the images does not wrap by itself. Stop the build when a changed text is too long.
+function fit(text, style, width) {
+  if (measure(text, style) > width) throw new Error(`"${text}" is wider than its column of ${width}px.`)
+}
+
 // The images stack without a gap and form one surface. Only its outer corners are round.
 function ground(width, height, top, bottom) {
   const t = top ? RADIUS : 0
@@ -155,12 +160,12 @@ const DITHER = `<pattern id="d" width="4" height="4" patternUnits="userSpaceOnUs
 // The two lines beside the label: measured values as bars, or states as words.
 function comparison(sheet, item, { x, y, gap, track, labelWidth, numberRight }) {
   let body = ''
-  let css = ''
   if (item.states) {
     item.states.forEach(([label, text], i) => {
+      fit(text, sans(13), numberRight - x - labelWidth)
       body += sheet.text(label, x, y + i * gap + 3.5, mono(10.5)) + sheet.text(text, x + labelWidth, y + i * gap + 4, sans(13, color.ink))
     })
-    return { body, css }
+    return { body, css: '' }
   }
   const lengths = item.bars.map(([, value]) => Math.max(2, Math.round(value / item.scale * track)))
   let bars = ''
@@ -172,7 +177,7 @@ function comparison(sheet, item, { x, y, gap, track, labelWidth, numberRight }) 
       + `<rect${last ? ' class="a"' : ''} x="${x + labelWidth}" y="${top}" width="${lengths[i]}" height="10" fill="url(#d)"${last ? '' : ' opacity=".43"'}/>`
   })
   // The second bar starts at the length of the first and moves to its own: the change itself.
-  css = `.a{animation:a 1.2s .9s cubic-bezier(.4,0,.2,1) both}@keyframes a{from{width:${lengths[0]}px}}${REDUCED}{.a{animation:none}}`
+  const css = `.a{animation:a 1.2s .9s cubic-bezier(.4,0,.2,1) both}@keyframes a{from{width:${lengths[0]}px}}${REDUCED}{.a{animation:none}}`
   return { body: `${body}<g shape-rendering="crispEdges">${bars}</g>`, css }
 }
 
@@ -189,6 +194,8 @@ function result(item, narrow) {
   let body = rule(width, pad)
   let height
   let lines
+  fit(item.label, sans(15), narrow ? width - pad * 2 : 290)
+  fit(item.value, value, (narrow ? width - pad * 2 : 190) - unitWidth)
   if (narrow) {
     lines = wrap(item.detail, width - pad * 2, sans(13))
     const pair = comparison(sheet, item, { x: pad, y: 92, gap: 18, track: 190, labelWidth: 52, numberRight: width - pad })
@@ -230,6 +237,10 @@ mkdirSync(assets, { recursive: true })
 const report = []
 const block = []
 
+// Two rules of GitHub decide the markup of an image:
+// - Images in one paragraph stack without a gap only with align="top".
+// - GitHub replaces a `media` that names prefers-color-scheme, so the sources select by width
+//   only. That is why the panel has its own dark surface in both GitHub themes.
 function emit(name, href, alt, draw) {
   for (const narrow of [false, true]) {
     const file = `${name}${narrow ? '-narrow' : ''}.svg`

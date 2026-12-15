@@ -120,5 +120,16 @@ export function subsetFont(font, characters, familyName) {
     licenseURL: 'https://openfontlicense.org',
     glyphs,
   })
-  return Buffer.from(subset.toArrayBuffer()).toString('base64')
+  // opentype.js writes the current time into the font. A fixed time gives the same file each build.
+  const RealDate = globalThis.Date
+  globalThis.Date = class extends RealDate {
+    constructor() {
+      super(0)
+    }
+  }
+  try {
+    return Buffer.from(subset.toArrayBuffer()).toString('base64')
+  } finally {
+    globalThis.Date = RealDate
+  }
 }
