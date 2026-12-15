@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/hero.svg" alt="Miłosz Kucharski. An ASCII animation: loose points settle into a ribbon, then a cube." width="100%">
+<img src="assets/hero.svg" alt="Miłosz Kucharski. I speed up the slow slop. An ASCII animation: loose points settle into a ribbon, then a cube." width="100%">
 
 **Cloud & Data Platform Engineer** · AI inference performance · native developer tools · Wrocław, Poland
 
@@ -13,9 +13,9 @@
 
 By day I run governed **Azure and Databricks** platforms in a bank: Terraform for a large cloud migration, access, monitoring, cost control, and AI/BI Genie so people can ask enterprise data questions in plain language. Before that I built Python test infrastructure at **Dolby**, where an LLM-assisted workflow cut more than four hours of manual regression review to under a minute in its best case.
 
-After hours I work on the same kind of problem in the open: an inference engine that ran out of GPU memory, PDF tools that started a whole browser, a test pool that sat half idle. I measure first, find the bottleneck, and ship the smallest change that holds up.
+Most code today, a lot of it AI-written, works. Often it is also slow: it starts a whole browser to write one PDF, holds GPU memory it does not need, or leaves workers idle while tests wait in the queue. That is the slop I like to fix. I profile it, find where the time and memory actually go, and replace the waste with the smallest change that holds up.
 
-## Results
+## Slop, before and after
 
 | | Before | After | Where |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ Duration reports tell you which tests are slow. This plugin tells you whether yo
 
 ## How I benchmark
 
-Fast numbers are cheap. Numbers you can reproduce take work, so every result I publish comes with:
+A claim like "10× faster" is easy to generate. A number someone else can reproduce takes work, so every result I publish comes with:
 
 - **The setup:** hardware, workload, version and date next to each number.
 - **Both costs:** warm in-process time and fresh-process time, because users pay both.
@@ -111,12 +111,13 @@ I speak at technical conferences about infrastructure, software engineering and 
 - GPU memory, batching and CUDA graphs in basal
 - Local, private AI and open-source model serving
 - Native tools that replace heavy runtimes
+- AI-written code that works but wastes CPU, GPU and memory
 - RAG on governed enterprise data
 
 <div align="center">
 <br>
 
-**Have a slow pipeline, a GPU that runs out of memory, or a RAG system that needs to hold up?**<br>
+**Have code that works but is too slow? Show me where it hurts.**<br>
 [mkuch.pl](https://mkuch.pl)
 
 </div>
