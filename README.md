@@ -2,15 +2,13 @@
 
 <img src="assets/hero.svg" alt="Miłosz Kucharski. I speed up the slow slop. An ASCII animation: loose points settle into a ribbon, then a cube." width="100%">
 
-**Cloud & Data Platform Engineer** · AI inference performance · native tools · Wrocław, Poland
-
-[mkuch.pl](https://mkuch.pl) · [talks](https://mkuch.pl/talks) · [ORCID](https://orcid.org/0009-0000-1516-0937)
+<a href="https://mkuch.pl"><img src="assets/link-site.svg" alt="Website: mkuch.pl" height="60"></a>&nbsp;<a href="https://mkuch.pl/talks"><img src="assets/link-talks.svg" alt="Talks: mkuch.pl/talks" height="60"></a>&nbsp;<a href="https://orcid.org/0009-0000-1516-0937"><img src="assets/link-orcid.svg" alt="Research: ORCID profile" height="60"></a>
 
 </div>
 
 By day I run governed Azure and Databricks platforms in a bank. The rest of the time I take code that works but wastes CPU, GPU and memory, find where the time goes, and replace the waste with the smallest change that holds up.
 
-## Slop, before and after
+## Performance, before and after
 
 | | Before | After | Where |
 | --- | --- | --- | --- |
@@ -21,7 +19,8 @@ By day I run governed Azure and Databricks platforms in a bank. The rest of the 
 | One PDF page to Markdown | 9.49 s, 1,905 MiB | **1.09 ms, 7 MiB** | 1 CPU core · [method](https://github.com/Butterski/rayopdf/blob/master/docs/benchmarks.md) |
 | Async test pool utilization | 34.2% | **73.1%** | [upstream PR #86](https://github.com/willemt/pytest-asyncio-cooperative/pull/86) |
 
-<sub>Each number belongs to the hardware and workload in its row. Every result lists its setup, warm and fresh-process cost, and the cases where other tools win.</sub>
+> [!NOTE]
+> Each number belongs to the hardware and workload in its row. Every result lists its setup, warm and fresh-process cost, and the cases where other tools win.
 
 ## Work
 
