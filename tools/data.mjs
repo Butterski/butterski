@@ -4,6 +4,8 @@ const basal = 'https://github.com/rkinas/basal'
 const owner = 'Butterski'
 // The list of basal contributions by pull request.
 const pulls = `${basal}/blob/main/CONTRIBUTING.md#contributors-by-pull-request`
+// My pull requests in the other projects that the card shows.
+const elsewhere = `https://github.com/search?q=is%3Apr+author%3A${owner}+repo%3Avllm-project%2Fguidellm+repo%3AEL4CTEO%2Ffast-anything+repo%3AIngenixAI%2FThalamus-Decision+repo%3Awillemt%2Fpytest-asyncio-cooperative&type=pullrequests&s=created&o=desc`
 
 export const profile = {
   name: 'Miłosz Kucharski',
@@ -66,6 +68,125 @@ const compress = {
   alt: 'Faster compress: 1.27 to 1.49 times faster on basal-2.0-4.5B, 1.18 to 1.30 times on basal-2.0-mini. Documents of 1.5k to 6k tokens, H100, upstream measurements. Source: basal pull request 39.',
 }
 
+// https://github.com/rkinas/basal/pull/26
+const cpu = {
+  id: 'cpu',
+  label: 'Compress on a CPU',
+  value: '10.2×',
+  unit: 'faster',
+  bars: [['before', 439.1, '439 s'], ['after', 43.1, '43 s']],
+  scale: 439.1,
+  detail: 'basal-2.0-mini · 41 prompts · 6-core Ryzen 5 PRO 4650GE · same top answers',
+  source: 'basal PR #26',
+  alt: 'Compress on a CPU: 439.1 seconds before, 43.1 after, 10.2 times faster. basal-2.0-mini, a compress request of 41 prompts, 6-core AMD Ryzen 5 PRO 4650GE, the same top answers. Source: basal pull request 26.',
+}
+
+// https://github.com/rkinas/basal/pull/16
+const split = {
+  id: 'split',
+  label: 'Sentence splitting of a long text',
+  value: '13 s → 4 ms',
+  bars: [['before', 12973, '13 s'], ['after', 4.3, '4 ms']],
+  scale: 12973,
+  detail: 'basal compress · 98k characters, 1,636 sentences · the same units',
+  source: 'basal PR #16',
+  alt: 'Sentence splitting of a long text: 12,973 milliseconds before, 4.3 after. basal compress, a Polish text of 98 thousand characters and 1,636 sentences, the same units. Source: basal pull request 16.',
+}
+
+// https://github.com/rkinas/basal/pull/47
+const start = {
+  id: 'start',
+  label: 'Shorter start after a reboot',
+  value: 'Up to 43%',
+  states: [['mini', '417 → 238 s'], ['4.5B', '823 → 519 s']],
+  detail: 'RTX 4060 Ti 16 GB · compiled code kept outside /tmp · same probabilities',
+  source: 'basal PR #47',
+  alt: 'Shorter start after a reboot: basal-2.0-mini 417 seconds before, 238 after; basal-2.0-4.5B 823 before, 519 after; up to 43 percent shorter. RTX 4060 Ti 16 GB, the compiled code kept outside /tmp, the same probabilities. Source: basal pull request 47.',
+}
+
+// https://github.com/vllm-project/guidellm/pull/1459
+const tool = {
+  id: 'tool',
+  label: 'Parsing a streamed 1 MB tool call',
+  value: '229 → 26',
+  unit: 'ms',
+  bars: [['before', 229.5, '229.5'], ['after', 26.1, '26.1']],
+  scale: 229.5,
+  detail: 'guidellm · arguments in 64-byte fragments · CPython 3.12, one core · merged',
+  source: 'guidellm PR #1459',
+  alt: 'Parsing a streamed tool call of 1 MB: 229.5 milliseconds before, 26.1 after, 8.8 times faster. guidellm, arguments in 64-byte fragments, CPython 3.12 on one pinned core. Source: guidellm pull request 1459, merged.',
+}
+
+// https://github.com/IngenixAI/Thalamus-Decision/pull/1
+const thalamus = {
+  id: 'thalamus',
+  label: 'Thalamus-Decision-9B on a 16 GB card',
+  value: '24 → 16',
+  unit: 'GB',
+  states: [['before', 'needs a 24 GB GPU'], ['after', 'runs on 16 GB, same logits']],
+  detail: 'RTX 4060 Ti 16 GB · weights placed between GPU and host · proposed, PR #1 open',
+  source: 'Thalamus-Decision PR #1',
+  alt: 'Thalamus-Decision-9B on a 16 GB card: it needed a 24 GB GPU before, it runs on 16 GB with the same logits after. RTX 4060 Ti 16 GB, weights placed between the GPU and host memory. Source: Thalamus-Decision pull request 1, proposed and open.',
+}
+
+// https://github.com/EL4CTEO/fast-anything/pull/138
+const bench = {
+  id: 'bench',
+  label: 'Benchmarks with a control row',
+  value: '11 PRs',
+  unit: 'merged',
+  states: [['before', '275× from five runs'], ['after', '234× wall, 95× CPU time']],
+  detail: 'fast-anything · rotated rounds, an A/A control, CPU time · the fuzzy-dedupe demo',
+  source: 'fast-anything PR #138',
+  alt: 'Benchmarks with a control row in fast-anything: its demo reported 275 times from five runs before; with rotated rounds, an A/A control and CPU time it reports 234 times by wall time and 95 times by CPU time. 11 pull requests merged. Source: fast-anything pull request 138.',
+}
+
+// https://github.com/Butterski/rayomd#release-by-release
+const png = {
+  id: 'png',
+  label: 'A 1024×1024 PNG into a PDF',
+  value: '90.6 → 10.6',
+  unit: 'ms',
+  bars: [['3.2.0', 90.6, '90.6'], ['5.2.5', 10.6, '10.6']],
+  scale: 90.6,
+  detail: 'RayoMD 3.2.0 to 5.2.5 · its own PNG decoder and encoder · one pinned core',
+  source: `${owner}/rayomd`,
+  alt: 'A 1024 by 1024 PNG into a PDF: 90.6 milliseconds in RayoMD 3.2.0, 10.6 in 5.2.5. Its own PNG decoder and encoder, one pinned core. Source: Butterski/rayomd.',
+}
+
+// https://mkuch.pl
+const dolby = {
+  id: 'dolby',
+  label: 'Regression analysis at Dolby',
+  value: '>4 h → <1 min',
+  states: [['before', 'more than 4 hours by hand'], ['after', 'under 1 minute, best case']],
+  detail: 'LLM-assisted test analysis workflow · Python, Pytest, AWS and GitLab CI',
+  source: 'mkuch.pl',
+  alt: 'Regression analysis at Dolby: more than 4 hours by hand before, under 1 minute in the best case after. An LLM-assisted test analysis workflow with Python, Pytest, AWS and GitLab CI. Source: mkuch.pl.',
+}
+
+// https://doi.org/10.1007/978-3-032-27927-9_23
+const paper = {
+  id: 'paper',
+  label: 'Springer chapter, sole author',
+  value: 'Peer-reviewed',
+  states: [['topic', 'RAG with inference isolation'], ['corpus', '303 Polish enterprise documents']],
+  detail: 'Embedding choice and prompt-injection robustness · LNNS, DepCoS-RELCOMEX 2026',
+  source: 'Springer LNNS',
+  alt: 'Springer chapter, sole author, peer-reviewed: Compliance-First RAG with Inference Isolation, on embedding choice and prompt-injection robustness in a corpus of 303 Polish enterprise documents. Springer LNNS, DepCoS-RELCOMEX 2026.',
+}
+
+// https://mkuch.pl/talks
+const talks = {
+  id: 'talks',
+  label: 'Conference talks in 2026',
+  value: '4 talks',
+  states: [['GIC', 'Dupes in game backends'], ['PFSF', 'A VPN in 100 lines of Python']],
+  detail: 'Game Industry Conference · HackYeah · Poznań Free Software Fest · Linux Session',
+  source: 'mkuch.pl/talks',
+  alt: 'Conference talks in 2026: 4 talks, at the Game Industry Conference, HackYeah, the Poznań Free Software Fest and the Linux Session, among them preventing dupes in game backends and a VPN in 100 lines of Python. Source: mkuch.pl/talks.',
+}
+
 // https://github.com/Butterski/pytest-poolwatch#the-diagnostic-that-matters
 const pool = {
   id: 'pool',
@@ -107,6 +228,17 @@ const rayomd = {
   alt: 'RayoMD turns Markdown into PDF, PDF/A-3b and PDF/UA-1. It writes the PDF bytes itself, without a browser, LaTeX or Pandoc, typesets math and draws Mermaid diagrams. A short note takes 0.76 ms, start to exit. Repository: Butterski/rayomd.',
 }
 
+const gui = {
+  id: 'gui',
+  name: 'RayoMD GUI',
+  does: 'Markdown editor with a live PDF preview, on my own C++ toolkit and software renderer.',
+  states: [['in', 'Markdown, as you type'], ['out', 'a live PDF preview']],
+  value: 'Native',
+  basis: 'Linux, Omarchy and Windows',
+  repo: `${owner}/rayomd-gui`,
+  alt: 'RayoMD GUI is a Markdown editor with a live PDF preview, built on my own C++ toolkit and software renderer. It is native on Linux, Omarchy and Windows. Repository: Butterski/rayomd-gui.',
+}
+
 const hlbuilder = {
   id: 'hlbuilder',
   name: 'HLBuilder',
@@ -119,13 +251,14 @@ const hlbuilder = {
 }
 
 export const card = {
-  note: 'Each result applies to the workload and hardware shown. The times of my projects are fresh processes on an AMD Ryzen 5 PRO 4650GE. Rows 1 and 2 open my basal pull requests, row 3 my repositories.',
+  note: 'Each result applies to the workload and hardware shown. The times of my projects are fresh processes on an AMD Ryzen 5 PRO 4650GE. Row 1 opens my basal pull requests, row 2 my pull requests in other projects, row 3 my repositories, row 4 mkuch.pl.',
   // The rows under the hero. A row shows its views one after the other and starts with the
   // first. An image in a README has one link, so the link of a row is a page that lists all
   // that the row shows.
   rows: [
-    { id: 'memory', href: pulls, views: [memory, fit] },
-    { id: 'speed', href: pulls, views: [throughput, compress] },
-    { id: 'projects', href: `https://github.com/${owner}?tab=repositories`, views: [rayopdf, rayomd, hlbuilder, pool] },
+    { id: 'basal', href: pulls, views: [memory, throughput, fit, compress, cpu, split, start] },
+    { id: 'upstream', href: elsewhere, views: [tool, pool, thalamus, bench] },
+    { id: 'projects', href: `https://github.com/${owner}?tab=repositories`, views: [rayopdf, rayomd, png, gui, hlbuilder] },
+    { id: 'site', href: profile.href, views: [dolby, paper, talks] },
   ],
 }

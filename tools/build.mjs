@@ -201,9 +201,11 @@ function hero(views, narrow) {
 // them, in the order of the dither matrix. The dots are 2px, as in the bars. Nothing moves,
 // so the changes are the same for visitors who ask for reduced motion. The rows change one
 // after the other. Without animation a row shows its first view.
-const VIEW = 6 // seconds from one change of a row to its next
+const VIEW = 8 // seconds from one change of a row to its next
 const FIRST_CHANGE = 1.2 // seconds from load to the first change of the first row
-const ROW_RUNS = 12 // the rows end after this many of their longest cycle, on their first views
+// A row ends half a second into the first of its cycles that starts after this many seconds.
+// It shows its first view then, and it is not in a change.
+const ROW_TIME = 280
 const DOT_STEPS = 8 // a step takes two levels of the dither matrix
 const DOT_STEP = 0.07 // seconds per step
 const DOTS = DOT_STEPS * DOT_STEP // seconds for the dots to cover a row, and as many to leave it
@@ -357,11 +359,12 @@ function project(sheet, item, narrow) {
 
 // A row of the card: one image that holds every view of the row. The views share the glyphs.
 // `first` is the second at which the row changes for the first time.
-function row(item, narrow, first, stop) {
+function row(item, narrow, first) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
   const cycle = item.views.length * VIEW
+  const stop = Math.ceil(ROW_TIME / cycle) * cycle + 0.5
   // A view shows from the step in which the first dots go to the step in which the last dots
   // come. In the step between, the dots cover the row and no view is under them: at some
   // display scales the dots leave seams.
@@ -409,18 +412,16 @@ function emit(name, href, alt, draw) {
     writeFileSync(new URL(file, assets), text)
     report.push([file, text.length, gzipSync(text, { level: 9 }).length])
   }
-  block.push(`<a href="${href}"><picture><source media="${NARROW_MEDIA}" srcset="assets/${name}-narrow.svg"><img src="assets/${name}.svg" alt="${escape(alt)}" width="100%" align="top"></picture></a>`)
+  block.push(`<a href="${escape(href)}"><picture><source media="${NARROW_MEDIA}" srcset="assets/${name}-narrow.svg"><img src="assets/${name}.svg" alt="${escape(alt)}" width="100%" align="top"></picture></a>`)
 }
 
 const views = ditherViews()
 emit('hero', profile.href, `${profile.name}, ${profile.role}. ${profile.headline.join(' ')} ${profile.lines.join(' ')} A dithered figure dissolves from a tangle into a ribbon, then a cube.`, narrow => hero(views, narrow))
-// The rows end together, half a second into a cycle: no row is in a change at that time. The
-// first view of each row is out of the dots at load.
-const gcd = (a, b) => b ? gcd(b, a % b) : a
-const longest = card.rows.reduce((count, item) => count * item.views.length / gcd(count, item.views.length), 1) * VIEW
+// The rows change one after the other. No row is in a change at load or half a second into a
+// cycle, when it ends.
 const stagger = VIEW / card.rows.length
 if (FIRST_CHANGE - DOTS < 0.5 || FIRST_CHANGE + (card.rows.length - 1) * stagger > VIEW - DOTS) throw new Error('The first changes of the rows do not fit in the time of a view.')
-card.rows.forEach((item, i) => emit(`row-${item.id}`, item.href, `This row changes. ${item.views.map(view => view.alt).join(' ')}`, narrow => row(item, narrow, FIRST_CHANGE + i * stagger, ROW_RUNS * longest + 0.5)))
+card.rows.forEach((item, i) => emit(`row-${item.id}`, item.href, `This row changes. ${item.views.map(view => view.alt).join(' ')}`, narrow => row(item, narrow, FIRST_CHANGE + i * stagger)))
 emit('note', profile.href, card.note, narrow => note(card.note, narrow))
 
 const START = '<!-- panel: tools/build.mjs writes this block from tools/data.mjs -->'
