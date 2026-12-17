@@ -2,6 +2,7 @@
 // Each result keeps its hardware, its workload and a link to its source.
 
 const basal = 'https://github.com/rkinas/basal'
+const owner = 'Butterski'
 
 export const profile = {
   name: 'Miłosz Kucharski',
@@ -73,6 +74,52 @@ export const performance = {
       source: 'pytest-poolwatch',
       href: 'https://github.com/Butterski/pytest-poolwatch#the-diagnostic-that-matters',
       alt: 'Async test pool utilization: 34.2 percent before, 73.1 percent after. pytest-asyncio-cooperative, controlled run, fix proposed upstream in pull request 86, which is open. Source: pytest-poolwatch.',
+    },
+  ],
+}
+
+// The second card: own projects. Each row says what a project does and opens its repository.
+export const projects = {
+  heading: 'Projects, and what they do',
+  note: 'Each time is the project\'s own measurement of a fresh process on an AMD Ryzen 5 PRO 4650GE. Each row opens its repository.',
+  // The heading and the note link to the list of repositories.
+  href: `https://github.com/${owner}?tab=repositories`,
+  items: [
+    {
+      id: 'rayopdf',
+      name: 'RayoPDF',
+      // At most two lines beside the wide layout's other columns.
+      does: 'Rebuilds headings, tables, code and formulas from the page layout. One 2.3 MB executable.',
+      // What goes in and what comes out.
+      states: [['in', 'PDF'], ['out', 'Markdown, JSON, HTML, text']],
+      value: '1.01',
+      unit: 'ms',
+      // What the value counts.
+      basis: 'one-page PDF, start to exit',
+      // The row shows this name and links to this repository.
+      repo: `${owner}/rayopdf`,
+      alt: 'RayoPDF turns PDF into Markdown, JSON, HTML and text. It rebuilds headings, tables, code and formulas from the page layout, as one 2.3 MB executable. A one-page PDF takes 1.01 ms, start to exit. Repository: Butterski/rayopdf.',
+    },
+    {
+      id: 'rayomd',
+      name: 'RayoMD',
+      does: 'Writes the PDF bytes itself: no browser, LaTeX or Pandoc. Typesets math and draws Mermaid.',
+      states: [['in', 'Markdown'], ['out', 'PDF, PDF/A-3b, PDF/UA-1']],
+      value: '0.76',
+      unit: 'ms',
+      basis: 'short note, start to exit',
+      repo: `${owner}/rayomd`,
+      alt: 'RayoMD turns Markdown into PDF, PDF/A-3b and PDF/UA-1. It writes the PDF bytes itself, without a browser, LaTeX or Pandoc, typesets math and draws Mermaid diagrams. A short note takes 0.76 ms, start to exit. Repository: Butterski/rayomd.',
+    },
+    {
+      id: 'hlbuilder',
+      name: 'HLBuilder',
+      does: 'Visual homelab planner. Assigns addresses and sizes hardware for the services you run.',
+      states: [['in', 'a network drawn on a canvas'], ['out', 'addresses, hardware, config files']],
+      value: 'hlbldr.com',
+      basis: 'hundreds of users',
+      repo: `${owner}/homelab-builder`,
+      alt: 'HLBuilder is a visual homelab planner. You draw a network on a canvas. It assigns addresses, sizes hardware for the services you run and writes config files. It runs at hlbldr.com and has hundreds of users. Repository: Butterski/homelab-builder.',
     },
   ],
 }

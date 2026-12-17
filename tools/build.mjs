@@ -2,7 +2,7 @@
 // Run `npm install` once in this folder. Run `npm run build` after a change to data.mjs.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { performance, profile } from './data.mjs'
+import { performance, profile, projects } from './data.mjs'
 import { createForms, CUBE, RIBBON, TANGLE } from './lib/forms.js'
 import { fonts, measure, Sheet, wrap } from './lib/type.mjs'
 
@@ -28,7 +28,7 @@ function fit(text, style, width) {
   if (measure(text, style) > width) throw new Error(`"${text}" is wider than its column of ${width}px.`)
 }
 
-// The images stack without a gap and form one surface. Only its outer corners are round.
+// The images of a card stack without a gap and form one surface. Only its outer corners are round.
 function ground(width, height, top, bottom) {
   const t = top ? RADIUS : 0
   const b = bottom ? RADIUS : 0
@@ -181,13 +181,21 @@ function hero(views, narrow) {
   return svg({ width, height, sheet, css: art.css, top: true, body: body + art.body, title: `${profile.name}. ${profile.headline.join(' ')}` })
 }
 
-function heading(narrow) {
+// A heading below other images starts with a rule. A heading at the top of a card has more
+// space above it, as much as at its sides.
+function heading(text, narrow, top = false) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
-  const body = rule(width, pad) + sheet.text(performance.heading, pad, narrow ? 40 : 48, bold(narrow ? 20 : 24, -0.02))
-  return svg({ width, height: narrow ? 58 : 70, sheet, body, title: performance.heading })
+  const drop = top ? (narrow ? 4 : 8) : 0
+  const body = (top ? '' : rule(width, pad)) + sheet.text(text, pad, (narrow ? 40 : 48) + drop, bold(narrow ? 20 : 24, -0.02))
+  return svg({ width, height: (narrow ? 58 : 70) + drop, sheet, top, body, title: text })
 }
+
+// Numbers are monospace, as on mkuch.pl. A value in words uses the text face.
+const valueStyle = (text, narrow) => /\d/.test(text)
+  ? { font: fonts.monoMedium, size: narrow ? 24 : 26, tracking: -0.055, fill: color.ink }
+  : bold(narrow ? 21 : 22, -0.02)
 
 // Dither bars as on mkuch.pl: a checker of 2px dots, the earlier value at 43% opacity.
 const DITHER = `<pattern id="d" width="4" height="4" patternUnits="userSpaceOnUse"><path fill="${color.signal}" d="M0 0h2v2H0zM2 2h2v2H2z"/></pattern>`
@@ -222,10 +230,7 @@ function result(item, narrow) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
-  // Numbers are monospace, as on mkuch.pl. A value in words uses the text face.
-  const value = /\d/.test(item.value)
-    ? { font: fonts.monoMedium, size: narrow ? 24 : 26, tracking: -0.055, fill: color.ink }
-    : bold(narrow ? 21 : 22, -0.02)
+  const value = valueStyle(item.value, narrow)
   const unit = mono(narrow ? 13 : 14)
   const unitWidth = item.unit ? measure(item.unit, unit) + 8 : 0
   let body = rule(width, pad)
@@ -258,13 +263,57 @@ function result(item, narrow) {
   return svg({ width, height: 102, sheet, css: pair.css, body: DITHER + body, title: item.alt })
 }
 
-function note(narrow) {
+// A project row: the name and what the project does, what goes in and what comes out, and one
+// fact with its basis. The words for in and out are the states of `comparison`.
+function project(item, narrow) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
-  const lines = wrap(performance.note, width - pad * 2, sans(13))
+  const name = bold(narrow ? 17 : 18, -0.01)
+  const value = valueStyle(item.value, narrow)
+  const unit = mono(narrow ? 13 : 14)
+  const unitWidth = item.unit ? measure(item.unit, unit) + 8 : 0
+  const factWidth = narrow ? width - pad * 2 : 190
+  fit(item.value, value, factWidth - unitWidth)
+  fit(item.basis, sans(13), factWidth)
+  fit(item.repo, sans(13), factWidth)
+  let body = rule(width, pad)
+  if (narrow) {
+    const lines = wrap(item.does, width - pad * 2, sans(13))
+    const flowY = 56 + lines.length * 18 + 6
+    const flow = comparison(sheet, item, { x: pad, y: flowY, gap: 18, labelWidth: 34, numberRight: width - pad })
+    const valueY = flowY + 18 + 46
+    body += sheet.text(item.name, pad, 34, name)
+      + lines.map((line, i) => sheet.text(line, pad, 56 + i * 18, sans(13))).join('')
+      + flow.body
+      + sheet.text(item.value, pad, valueY, value)
+      + (item.unit ? sheet.text(item.unit, pad + measure(item.value, value) + 8, valueY, unit) : '')
+      + sheet.text(item.basis, pad, valueY + 22, sans(13))
+      + sheet.text(item.repo, pad, valueY + 44, sans(13, color.signal))
+    return svg({ width, height: valueY + 66, sheet, body, title: item.alt })
+  }
+  const lines = wrap(item.does, 290, sans(13))
+  if (lines.length > 2) throw new Error(`The text of "${item.id}" needs more than two lines.`)
+  const right = width - pad
+  // The three columns share their baselines: 42, 64 and 82. The middle column is that of `result`.
+  const flow = comparison(sheet, item, { x: 346, y: 38, gap: 22, labelWidth: 54, numberRight: 600 })
+  body += sheet.text(item.name, pad, 42, name)
+    + lines.map((line, i) => sheet.text(line, pad, 64 + i * 18, sans(13))).join('')
+    + flow.body
+    + sheet.text(item.value, right - unitWidth, 42, { ...value, anchor: 'end' })
+    + (item.unit ? sheet.text(item.unit, right, 42, { ...unit, anchor: 'end' }) : '')
+    + sheet.text(item.basis, right, 64, { ...sans(13), anchor: 'end' })
+    + sheet.text(item.repo, right, 82, { ...sans(13, color.signal), anchor: 'end' })
+  return svg({ width, height: 106, sheet, body, title: item.alt })
+}
+
+function note(text, narrow) {
+  const sheet = new Sheet()
+  const width = narrow ? NARROW : WIDE
+  const pad = narrow ? 22 : 36
+  const lines = wrap(text, width - pad * 2, sans(13))
   const body = rule(width, pad) + lines.map((line, i) => sheet.text(line, pad, 32 + i * 18, sans(13))).join('')
-  return svg({ width, height: 32 + (lines.length - 1) * 18 + 24, sheet, bottom: true, body, title: performance.note })
+  return svg({ width, height: 32 + (lines.length - 1) * 18 + 24, sheet, bottom: true, body, title: text })
 }
 
 // Files and the README block
@@ -272,7 +321,9 @@ function note(narrow) {
 const assets = new URL('../assets/', import.meta.url)
 mkdirSync(assets, { recursive: true })
 const report = []
-const block = []
+// One list of images per card. Each card is a paragraph of the README, so GitHub leaves a gap
+// between two cards.
+const cards = [[]]
 
 // Two rules of GitHub decide the markup of an image:
 // - Images in one paragraph stack without a gap only with align="top".
@@ -285,14 +336,19 @@ function emit(name, href, alt, draw) {
     writeFileSync(new URL(file, assets), text)
     report.push([file, text.length, gzipSync(text, { level: 9 }).length])
   }
-  block.push(`<a href="${href}"><picture><source media="${NARROW_MEDIA}" srcset="assets/${name}-narrow.svg"><img src="assets/${name}.svg" alt="${escape(alt)}" width="100%" align="top"></picture></a>`)
+  cards.at(-1).push(`<a href="${href}"><picture><source media="${NARROW_MEDIA}" srcset="assets/${name}-narrow.svg"><img src="assets/${name}.svg" alt="${escape(alt)}" width="100%" align="top"></picture></a>`)
 }
 
 const views = ditherViews()
 emit('hero', profile.href, `${profile.name}, ${profile.role}. ${profile.headline.join(' ')} ${profile.lines.join(' ')} A dithered figure dissolves from a tangle into a ribbon, then a cube.`, narrow => hero(views, narrow))
-emit('performance', performance.href, performance.heading, heading)
+emit('performance', performance.href, performance.heading, narrow => heading(performance.heading, narrow))
 for (const item of performance.results) emit(`result-${item.id}`, item.href, item.alt, narrow => result(item, narrow))
-emit('note', performance.href, performance.note, note)
+emit('note', performance.href, performance.note, narrow => note(performance.note, narrow))
+
+cards.push([])
+emit('projects', projects.href, projects.heading, narrow => heading(projects.heading, narrow, true))
+for (const item of projects.items) emit(`project-${item.id}`, `https://github.com/${item.repo}`, item.alt, narrow => project(item, narrow))
+emit('projects-note', projects.href, projects.note, narrow => note(projects.note, narrow))
 
 const START = '<!-- panel: tools/build.mjs writes this block from tools/data.mjs -->'
 const END = '<!-- /panel -->'
@@ -301,6 +357,6 @@ const before = readFileSync(readme, 'utf8')
 const from = before.indexOf(START)
 const to = before.indexOf(END)
 if (from < 0 || to < from) throw new Error(`README.md needs the lines "${START}" and "${END}".`)
-writeFileSync(readme, `${before.slice(0, from)}${START}\n<p align="center">\n${block.join('\n')}\n</p>\n${before.slice(to)}`)
+writeFileSync(readme, `${before.slice(0, from)}${START}\n${cards.map(card => `<p align="center">\n${card.join('\n')}\n</p>\n`).join('')}${before.slice(to)}`)
 
 for (const [file, raw, zipped] of report) console.log(`${file.padEnd(30)}${String(raw).padStart(8)} B${String(zipped).padStart(8)} B gzip`)
