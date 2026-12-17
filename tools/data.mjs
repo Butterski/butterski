@@ -154,17 +154,6 @@ const png = {
   alt: 'A 1024 by 1024 PNG into a PDF: 90.6 milliseconds in RayoMD 3.2.0, 10.6 in 5.2.5. Its own PNG decoder and encoder, one pinned core. Source: Butterski/rayomd.',
 }
 
-// https://mkuch.pl
-const dolby = {
-  id: 'dolby',
-  label: 'Regression analysis at Dolby',
-  value: '>4 h → <1 min',
-  states: [['before', 'more than 4 hours by hand'], ['after', 'under 1 minute, best case']],
-  detail: 'LLM-assisted test analysis workflow · Python, Pytest, AWS and GitLab CI',
-  source: 'mkuch.pl',
-  alt: 'Regression analysis at Dolby: more than 4 hours by hand before, under 1 minute in the best case after. An LLM-assisted test analysis workflow with Python, Pytest, AWS and GitLab CI. Source: mkuch.pl.',
-}
-
 // https://doi.org/10.1007/978-3-032-27927-9_23
 const paper = {
   id: 'paper',
@@ -176,15 +165,50 @@ const paper = {
   alt: 'Springer chapter, sole author, peer-reviewed: Compliance-First RAG with Inference Isolation, on embedding choice and prompt-injection robustness in a corpus of 303 Polish enterprise documents. Springer LNNS, DepCoS-RELCOMEX 2026.',
 }
 
-// https://mkuch.pl/talks
-const talks = {
-  id: 'talks',
-  label: 'Conference talks in 2026',
-  value: '4 talks',
-  states: [['GIC', 'Dupes in game backends'], ['PFSF', 'A VPN in 100 lines of Python']],
-  detail: 'Game Industry Conference · HackYeah · Poznań Free Software Fest · Linux Session',
-  source: 'mkuch.pl/talks',
-  alt: 'Conference talks in 2026: 4 talks, at the Game Industry Conference, HackYeah, the Poznań Free Software Fest and the Linux Session, among them preventing dupes in game backends and a VPN in 100 lines of Python. Source: mkuch.pl/talks.',
+// Talks, the newest first. The value is what a visitor can open at the source.
+
+// https://mkuch.pl/talks/4
+const loot = {
+  id: 'loot',
+  label: 'Bank-Grade Loot',
+  value: 'Slides',
+  states: [['event', 'Game Industry Conference'], ['date', '22 October 2026']],
+  detail: 'Preventing dupes in game backends: transactions, locks, idempotency keys, an outbox',
+  source: 'mkuch.pl/talks/4',
+  alt: 'Talk: Bank-Grade Loot, preventing dupes in game backends with transactions, locks, idempotency keys and a transactional outbox. Game Industry Conference, 22 October 2026. Slides at mkuch.pl/talks/4.',
+}
+
+// https://mkuch.pl/talks/3
+const homelab = {
+  id: 'homelab',
+  label: 'Build. Break. Get a job.',
+  value: 'Slides',
+  states: [['event', 'HackYeah'], ['date', '3 October 2026']],
+  detail: 'Homelab as a cheat code on your resume · in Polish',
+  source: 'mkuch.pl/talks/3',
+  alt: 'Talk: Build. Break. Get a job. Homelab as a cheat code on your resume, in Polish. HackYeah, 3 October 2026. Slides at mkuch.pl/talks/3.',
+}
+
+// https://mkuch.pl/talks/2
+const vpn = {
+  id: 'vpn',
+  label: 'The Magic of TUN/TAP',
+  value: 'Recording',
+  states: [['event', 'Poznań Free Software Fest'], ['date', '30 May 2026']],
+  detail: 'Writing a custom VPN in 100 lines of Python: raw IP packets, encrypted, over UDP',
+  source: 'mkuch.pl/talks/2',
+  alt: 'Talk: The Magic of TUN/TAP, writing a custom VPN in 100 lines of Python with raw IP packets, encrypted and sent over UDP. Poznań Free Software Fest, 30 May 2026. Recording at mkuch.pl/talks/2.',
+}
+
+// https://mkuch.pl/talks/1
+const docker = {
+  id: 'docker',
+  label: 'Writing our own Docker',
+  value: 'Recording',
+  states: [['event', '20th Linux Session'], ['date', '25 April 2026']],
+  detail: 'In 100 lines of Python: an isolated container from scratch, to show how containers work',
+  source: 'mkuch.pl/talks/1',
+  alt: 'Talk: Writing our own Docker in 100 lines of Python, an isolated container built from scratch to show how containers work. 20th Linux Session, 25 April 2026. Recording at mkuch.pl/talks/1.',
 }
 
 // https://github.com/Butterski/pytest-poolwatch#the-diagnostic-that-matters
@@ -259,6 +283,6 @@ export const card = {
     { id: 'basal', href: pulls, views: [memory, throughput, fit, compress, cpu, split, start] },
     { id: 'upstream', href: elsewhere, views: [tool, pool, thalamus, bench] },
     { id: 'projects', href: `https://github.com/${owner}?tab=repositories`, views: [rayopdf, rayomd, png, gui, hlbuilder] },
-    { id: 'site', href: profile.href, views: [dolby, paper, talks] },
+    { id: 'site', href: profile.href, views: [paper, loot, homelab, vpn, docker] },
   ],
 }

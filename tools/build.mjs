@@ -75,17 +75,27 @@ function loop(start, cycle, stop) {
   return `animation-delay:${+delay.toFixed(3)}s;animation-iteration-count:${+((stop - delay) / cycle).toFixed(4)}`
 }
 
-// Chrome stops the repaint of an image in a page when its next change is seconds away: with
-// only steps of visibility, the figure stayed on its first view (measured in Chrome 160 with a
-// hold of 3.4 s; a change every 0.5 s did not stop). So each image with an animation has a
-// dot of 1px in the color of the ground that goes and comes every 0.4 s until `stop`. An
-// animation of an attribute (SMIL) in the place of the dot also keeps the image active, but
-// Chrome then draws the image again at every frame (measured in Chrome 159: 59 frames a second).
+// What an animated image costs, measured in headless Chrome 160 with software rendering: Chrome
+// leaves the image alone between two changes of its animations, and each change that it
+// presents costs about 25 ms of processor time. So the animations here change in steps, and in
+// as few steps as look right.
+//
+// Chrome stops an image in a page when its next change is seconds away: with only steps of
+// visibility, the figure stayed on its first view (measured in Chrome 160 with a hold of 3.4 s;
+// a change every 0.5 s did not stop). So each image with an animation has a heartbeat, a
+// change every 0.4 s until `stop`:
+// - With `x`, a dot of 1px in the color of the ground goes and comes. Chrome presents a frame
+//   at each beat. This heartbeat kept the figure and the rows active on GitHub.
+// - Without `x`, a custom property changes on an element that draws nothing. Chrome wakes the
+//   image and presents no frame: 2 % of a processor core against 6 % with the dot.
+// An animation of an attribute (SMIL) also keeps an image active, but Chrome then presents a
+// frame at every frame of the screen (measured in Chrome 159: 59 frames a second).
 const BEAT = 0.8
-function heartbeat(x, stop) {
+function heartbeat(stop, x) {
+  const drawn = x !== undefined
   return {
-    css: `.h{animation:h ${BEAT}s step-end ${+(stop / BEAT).toFixed(2)}}@keyframes h{50%{visibility:hidden}}`,
-    body: `<rect class="h" x="${x}" y="2" width="1" height="1" fill="${color.ground}"/>`,
+    css: `.h{animation:h ${BEAT}s step-end ${+(stop / BEAT).toFixed(2)}}@keyframes h{50%{${drawn ? 'visibility:hidden' : '--h:1'}}}`,
+    body: drawn ? `<rect class="h" x="${x}" y="2" width="1" height="1" fill="${color.ground}"/>` : '<g class="h"/>',
   }
 }
 
@@ -192,7 +202,7 @@ function hero(views, narrow) {
       + profile.headline.map((line, i) => display(sheet, line, pad, 172 + i * 76, 76)).join('')
       + profile.lines.map((line, i) => sheet.text(line, pad, 298 + i * 22, sans(15))).join('')
   }
-  const beat = heartbeat(width / 2, STOP)
+  const beat = heartbeat(STOP, width / 2)
   return svg({ width, height, sheet, css: art.css + beat.css, top: true, body: body + art.body + beat.body, title: `${profile.name}. ${profile.headline.join(' ')}` })
 }
 
@@ -206,15 +216,14 @@ const FIRST_CHANGE = 1.2 // seconds from load to the first change of the first r
 // A row ends half a second into the first of its cycles that starts after this many seconds.
 // It shows its first view then, and it is not in a change.
 const ROW_TIME = 280
-const DOT_STEPS = 8 // a step takes two levels of the dither matrix
-const DOT_STEP = 0.07 // seconds per step
+const DOT_STEPS = 6 // a step takes two or three levels of the dither matrix
+const DOT_STEP = 0.09 // seconds per step
 const DOTS = DOT_STEPS * DOT_STEP // seconds for the dots to cover a row, and as many to leave it
 // When a view with bars is out of the dots, its last bar goes from the length of the first to
-// its own: the change itself. The bar goes in steps, so Chrome draws the image a few times and
-// not at every frame.
+// its own: the change itself. The bar goes in a few steps.
 const BAR_WAIT = 0.2 // seconds from the last dot to the first step
-const BAR_MOVE = 0.9 // seconds for the steps
-const BAR_STEPS = 12
+const BAR_MOVE = 0.8 // seconds for the steps
+const BAR_STEPS = 8
 const percent = (seconds, cycle) => `${+(seconds / cycle * 100).toFixed(4)}%`
 
 // The dots over a box. The height of the box is a multiple of 8px. From `from` seconds in the
@@ -381,7 +390,8 @@ function row(item, narrow, first) {
     body += `<g class="${i ? 'v' : 'r'}" style="${loop(start, cycle, stop)}">${drawn.body}</g>`
   })
   const cover = dots(pad - 2, 16, width - pad * 2 + 4, Math.ceil((height - 24) / 8) * 8, first - DOTS, VIEW, stop)
-  const beat = heartbeat(width / 2, stop)
+  // The hero keeps the heartbeat that draws a dot until this one has run on GitHub.
+  const beat = heartbeat(stop)
   return svg({ width, height, sheet, css: css + cover.css + beat.css, body: DITHER + rule(width, pad) + body + cover.body + beat.body, title: item.views.map(view => view.alt).join(' ') })
 }
 
