@@ -203,18 +203,81 @@ const valueStyle = (text, narrow) => /\d/.test(text)
   ? { font: fonts.monoMedium, size: narrow ? 24 : 26, tracking: -0.055, fill: color.ink }
   : bold(narrow ? 21 : 22, -0.02)
 
+// Text dissolves under dots in the color of the ground: 2px, as in the bars. The dots come and
+// go one dither level in each step. Nothing moves, so these loops are the same for visitors
+// who ask for reduced motion.
+const DOT_STEP = 0.035 // seconds per dither level
+const DOTS = LEVELS * DOT_STEP // seconds for the dots to cover a text, and as many to leave it
+const percent = (seconds, cycle) => `${+(seconds / cycle * 100).toFixed(4)}%`
+
+// The dots over a box that holds a text. The height of the box is a multiple of 8px. A span is
+// the pair of seconds in the cycle at which the dots start to come and start to go. A dot is a
+// dash of a line, so the dots of one dither level are a few dashed lines. Without animation no
+// dot shows.
+function dots(name, x, y, width, height, spans, cycle, stop) {
+  const first = spans[0][0]
+  let paths = ''
+  BAYER.forEach((levels, row) => levels.forEach((level, column) => {
+    const length = width - column * 2
+    paths += `<path class="${name}" style="${loop(first + level * DOT_STEP, cycle, stop)}" d="M${x + column * 2} ${y + row * 2 + 1}h${length}${`m${-length} 8h${length}`.repeat(height / 8 - 1)}"/>`
+  }))
+  return {
+    css: `.${name}{animation:${name} ${cycle}s step-end;visibility:hidden}`
+      + `@keyframes ${name}{${spans.map(span => percent(span[0] - first, cycle)).join()}{visibility:visible}${spans.map(span => percent(span[1] - first, cycle)).join()},to{visibility:hidden}}`,
+    body: `<g fill="none" stroke="${color.ground}" stroke-width="2" stroke-dasharray="2 6">${paths}</g>`,
+  }
+}
+
+// The style rules of a text that shows for `seconds` of each cycle; `loop` gives the text its
+// start. `rest` tells whether the text shows without animation.
+const shows = (name, seconds, cycle, rest) => `.${name}{animation:${name} ${cycle}s step-end${rest ? '' : ';visibility:hidden'}}`
+  + `@keyframes ${name}{0%{visibility:visible}${percent(seconds, cycle)},to{visibility:hidden}}`
+
 // Dither bars as on mkuch.pl: a checker of 2px dots, the earlier value at 43% opacity.
 const DITHER = `<pattern id="d" width="4" height="4" patternUnits="userSpaceOnUse"><path fill="${color.signal}" d="M0 0h2v2H0zM2 2h2v2H2z"/></pattern>`
 
-// The two lines beside the label: measured values as bars, or states as words.
-function comparison(sheet, item, { x, y, gap, track, labelWidth, numberRight }) {
+// The rows of results take turns in the cycle of the figure, from the top row down. At the
+// start of its turn the value of a row goes under the dots and the last bar goes back to the
+// length of the first. Then the bar moves to its own length (the change itself) and the value
+// comes back. In a row of states the last state goes and comes back in place of the bar.
+// Between its turns, and without animation, a row shows its result.
+const TURN_FIRST = 1.5 // seconds from the start of a cycle to the first turn
+const TURN = 2.5 // seconds from the start of one turn to the start of the next
+const TURN_BACK = 0.5 // seconds for the bar to go back
+const TURN_WAIT = 0.2 // seconds at the length of the first bar
+const TURN_MOVE = 1.4 // seconds for the bar to move to its own length
+const TURN_VALUE = 1.75 // seconds from the start of a turn until the dots start to leave the value
+
+// A part of a result row that goes under the dots at the start of the turn. The dots start to
+// leave it `seconds` later. Under all the dots the part does not show: at some display scales
+// the dots leave seams.
+function replay(name, part, x, y, width, height, turn, seconds) {
+  const cover = dots(`${name}d`, x, y, width, height, [[turn, turn + seconds]], CYCLE, STOP)
+  return {
+    css: cover.css + shows(name, CYCLE - seconds + DOTS - DOT_STEP, CYCLE, true),
+    body: `<g class="${name}" style="${loop(turn + seconds, CYCLE, STOP)}">${part}</g>${cover.body}`,
+  }
+}
+
+// The two lines beside the label: measured values as bars, or states as words. `turn` is the
+// second of the cycle at which the turn of the row starts.
+function comparison(sheet, item, turn, { x, y, gap, track, labelWidth, numberRight }) {
   let body = ''
   if (item.states) {
+    const style = sans(13, color.ink)
+    let css = ''
     item.states.forEach(([label, text], i) => {
-      fit(text, sans(13), numberRight - x - labelWidth)
-      body += sheet.text(label, x, y + i * gap + 3.5, mono(10.5)) + sheet.text(text, x + labelWidth, y + i * gap + 4, sans(13, color.ink))
+      fit(text, style, numberRight - x - labelWidth)
+      const baseline = y + i * gap + 4
+      let state = sheet.text(text, x + labelWidth, baseline, style)
+      if (i === item.states.length - 1) {
+        const last = replay('s', state, x + labelWidth - 2, baseline - 12, Math.ceil(measure(text, style) / 2) * 2 + 4, 16, turn, TURN_BACK + TURN_WAIT)
+        state = last.body
+        css = last.css
+      }
+      body += sheet.text(label, x, baseline - 0.5, mono(10.5)) + state
     })
-    return { body, css: '' }
+    return { body, css }
   }
   const lengths = item.bars.map(([, value]) => Math.max(2, Math.round(value / item.scale * track)))
   let bars = ''
@@ -223,58 +286,64 @@ function comparison(sheet, item, { x, y, gap, track, labelWidth, numberRight }) 
     const last = i === item.bars.length - 1
     body += sheet.text(label, x, y + i * gap + 3.5, mono(10.5)) + sheet.text(number, numberRight, y + i * gap + 3.5, { ...mono(10.5), anchor: 'end' })
     bars += `<rect x="${x + labelWidth}" y="${top}" width="${track}" height="10" fill="${color.line}" opacity=".22"/>`
-      + `<rect${last ? ' class="a"' : ''} x="${x + labelWidth}" y="${top}" width="${lengths[i]}" height="10" fill="url(#d)"${last ? '' : ' opacity=".43"'}/>`
+      + `<rect${last ? ` class="a" style="${loop(turn, CYCLE, STOP)}"` : ''} x="${x + labelWidth}" y="${top}" width="${lengths[i]}" height="10" fill="url(#d)"${last ? '' : ' opacity=".43"'}/>`
   })
-  // The second bar starts at the length of the first and moves to its own: the change itself.
-  // It starts at once: a bar that waits for a delayed start can stay at the wrong length when
-  // the browser stops the animation of the image.
-  const css = `.a{animation:a 1.4s cubic-bezier(.5,0,.2,1)}@keyframes a{from{width:${lengths[0]}px}}${REDUCED}{.a{animation:none}}`
+  // Between the turns the last bar has its own length, so it is right when a browser stops the
+  // animation of the image.
+  const at = seconds => percent(seconds, CYCLE)
+  const css = `.a{animation:a ${CYCLE}s cubic-bezier(.5,0,.2,1)}`
+    + `@keyframes a{0%,${at(TURN_BACK + TURN_WAIT + TURN_MOVE)},to{width:${lengths.at(-1)}px}${at(TURN_BACK)},${at(TURN_BACK + TURN_WAIT)}{width:${lengths[0]}px}}`
+    + `${REDUCED}{.a{animation:none}}`
   return { body: `${body}<g shape-rendering="crispEdges">${bars}</g>`, css }
 }
 
-function result(item, narrow) {
+function result(item, narrow, turn) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
   const value = valueStyle(item.value, narrow)
   const unit = mono(narrow ? 13 : 14)
   const unitWidth = item.unit ? measure(item.unit, unit) + 8 : 0
-  let body = rule(width, pad)
+  const valueWidth = measure(item.value, value)
+  let body = keepAlive(STOP) + rule(width, pad)
   let height
   let lines
   fit(item.label, sans(15), narrow ? width - pad * 2 : 290)
   fit(item.value, value, (narrow ? width - pad * 2 : 190) - unitWidth)
+  // The value with its unit, from the left edge `x` on the baseline `y`.
+  const amount = (x, y) => {
+    const left = Math.floor(x / 2) * 2 - 2
+    return replay('n', sheet.text(item.value, x, y, value) + (item.unit ? sheet.text(item.unit, x + valueWidth + 8, y, unit) : ''),
+      left, y - 24, Math.ceil((x + valueWidth + unitWidth - left) / 2) * 2 + 2, 32, turn, TURN_VALUE)
+  }
   if (narrow) {
     lines = wrap(item.detail, width - pad * 2, sans(13))
-    const pair = comparison(sheet, item, { x: pad, y: 92, gap: 18, track: 190, labelWidth: 52, numberRight: width - pad })
+    const pair = comparison(sheet, item, turn, { x: pad, y: 92, gap: 18, track: 190, labelWidth: 52, numberRight: width - pad })
+    const number = amount(pad, 66)
     const detailTop = 138
     const sourceY = detailTop + lines.length * 18 + 4
-    body += sheet.text(item.label, pad, 32, sans(15, color.ink)) + sheet.text(item.value, pad, 66, value)
-      + (item.unit ? sheet.text(item.unit, pad + measure(item.value, value) + 8, 66, unit) : '')
+    body += sheet.text(item.label, pad, 32, sans(15, color.ink)) + number.body
       + pair.body + lines.map((line, i) => sheet.text(line, pad, detailTop + i * 18, sans(13))).join('')
       + sheet.text(item.source, pad, sourceY, sans(13, color.signal))
     height = sourceY + 22
-    return svg({ width, height, sheet, css: pair.css, body: DITHER + body, title: item.alt })
+    return svg({ width, height, sheet, css: pair.css + number.css, body: DITHER + body, title: item.alt })
   }
   lines = wrap(item.detail, 290, sans(13))
   if (lines.length > 2) throw new Error(`The detail of "${item.id}" needs more than two lines.`)
   const right = width - pad
-  const pair = comparison(sheet, item, { x: 346, y: 36, gap: 20, track: 160, labelWidth: 54, numberRight: 600 })
+  const pair = comparison(sheet, item, turn, { x: 346, y: 36, gap: 20, track: 160, labelWidth: 54, numberRight: 600 })
+  const number = amount(right - valueWidth - unitWidth, 48)
   body += sheet.text(item.label, pad, 40, sans(15, color.ink))
     + lines.map((line, i) => sheet.text(line, pad, 62 + i * 18, sans(13))).join('')
     + pair.body
-    + sheet.text(item.value, right - unitWidth, 48, { ...value, anchor: 'end' })
-    + (item.unit ? sheet.text(item.unit, right, 48, { ...unit, anchor: 'end' }) : '')
+    + number.body
     + sheet.text(item.source, right, 76, { ...sans(13, color.signal), anchor: 'end' })
-  return svg({ width, height: 102, sheet, css: pair.css, body: DITHER + body, title: item.alt })
+  return svg({ width, height: 102, sheet, css: pair.css + number.css, body: DITHER + body, title: item.alt })
 }
 
 // The `out` line of a project row shows one output after the other, then the whole list again.
-// A line dissolves into the ground and the next one out of it, dot by dot in the order of the
-// dither matrix. Nothing moves, so the loop is the same for visitors who ask for reduced motion.
-// The rows take turns. Where animation does not run at all, a row shows its whole list.
-const OUT_STEP = 0.035 // seconds per dither level
-const OUT_DISSOLVE = LEVELS * OUT_STEP // seconds for a line to go, and as many for the next to come
+// A line goes under the dots and the next one comes out of them. The rows take turns. Without
+// animation a row shows its whole list.
 const OUT_VIEW = 1.7 // seconds from the change to one output to the change to the next
 const OUT_GAP = 0.5 // seconds between the end of one row and the start of the next
 const OUT_HOLD = 3 // seconds at the start of a cycle with every list complete
@@ -286,7 +355,7 @@ function turns(items) {
   let cycle = OUT_HOLD
   const starts = items.map(item => {
     const start = cycle
-    cycle += OUT_DISSOLVE * 2 + item.outputs.length * OUT_VIEW + OUT_GAP
+    cycle += DOTS * 2 + item.outputs.length * OUT_VIEW + OUT_GAP
     return round(start)
   })
   return { starts, cycle: round(cycle) }
@@ -300,33 +369,19 @@ function conversion(sheet, item, { start, cycle }, { x, y, gap, labelWidth, righ
   fit(item.input, style, right - left)
   fit(list, style, right - left)
   const stop = round(OUT_RUNS * cycle + 1)
-  const percent = seconds => `${+(seconds / cycle * 100).toFixed(4)}%`
-  const view = (name, text, from) => `<g class="${name}" style="${loop(from, cycle, stop)}">${sheet.text(text, left, y + gap, style)}</g>`
+  const count = item.outputs.length
+  // The dots start to come at each change of the text and start to go one dissolve later.
+  const cover = dots('c', left - 2, y + gap - 12, Math.ceil(measure(list, style) / 2) * 2 + 4, 16,
+    Array.from({ length: count + 1 }, (_, i) => [start + i * OUT_VIEW, start + i * OUT_VIEW + DOTS]), cycle, stop)
   // A text shows from the step in which the first dot goes to the step in which the last dot
   // comes. In the step between, the dots cover the line and no text is under them: at some
   // display scales the dots leave seams.
-  const change = start + OUT_DISSOLVE
-  const views = item.outputs.map((text, i) => view('o', text, change + i * OUT_VIEW)).join('')
-    + view('l', list, change + item.outputs.length * OUT_VIEW)
-  // The dots that cover the line have the color of the ground: 2px, as in the bars. A dot is a
-  // dash of a line, so the dots of one dither level are two dashed lines over a line of text.
-  const width = Math.ceil(measure(list, style) / 2) * 2 + 4
-  let dots = ''
-  BAYER.forEach((levels, row) => levels.forEach((level, column) => {
-    const length = width - column * 2
-    dots += `<path class="c" style="${loop(start + level * OUT_STEP, cycle, stop)}" d="M${left - 2 + column * 2} ${y + gap - 11 + row * 2}h${length}m${-length} 8h${length}"/>`
-  }))
-  // A dot comes at each change of the text and goes one dissolve later.
-  const changes = Array.from({ length: item.outputs.length + 1 }, (_, i) => i * OUT_VIEW)
+  const view = (name, text, i) => `<g class="${name}" style="${loop(start + DOTS + i * OUT_VIEW, cycle, stop)}">${sheet.text(text, left, y + gap, style)}</g>`
   return {
-    // Without animation the dots and the single outputs do not show.
-    css: `.c,.o,.l{animation:${cycle}s step-end}.c,.o{visibility:hidden}.c{animation-name:c}.o{animation-name:o}.l{animation-name:l}`
-      + `@keyframes c{${changes.map(percent).join()}{visibility:visible}${changes.map(time => percent(time + OUT_DISSOLVE)).join()},to{visibility:hidden}}`
-      + `@keyframes o{0%{visibility:visible}${percent(OUT_VIEW - OUT_STEP)},to{visibility:hidden}}`
-      + `@keyframes l{0%{visibility:visible}${percent(cycle - item.outputs.length * OUT_VIEW - OUT_STEP)},to{visibility:hidden}}`,
+    css: cover.css + shows('o', OUT_VIEW - DOT_STEP, cycle, false) + shows('l', cycle - count * OUT_VIEW - DOT_STEP, cycle, true),
     body: keepAlive(stop) + sheet.text('in', x, y - 0.5, mono(10.5)) + sheet.text(item.input, left, y, style)
-      + sheet.text('out', x, y + gap - 0.5, mono(10.5)) + views
-      + `<g fill="none" stroke="${color.ground}" stroke-width="2" stroke-dasharray="2 6">${dots}</g>`,
+      + sheet.text('out', x, y + gap - 0.5, mono(10.5))
+      + item.outputs.map((text, i) => view('o', text, i)).join('') + view('l', list, count) + cover.body,
   }
 }
 
@@ -409,7 +464,8 @@ function emit(name, href, alt, draw) {
 const views = ditherViews()
 emit('hero', profile.href, `${profile.name}, ${profile.role}. ${profile.headline.join(' ')} ${profile.lines.join(' ')} A dithered figure dissolves from a tangle into a ribbon, then a cube.`, narrow => hero(views, narrow))
 emit('performance', performance.href, performance.heading, narrow => heading(performance.heading, narrow))
-for (const item of performance.results) emit(`result-${item.id}`, item.href, item.alt, narrow => result(item, narrow))
+if (TURN_FIRST + performance.results.length * TURN > CYCLE) throw new Error('The turns of the results do not fit in the cycle of the figure.')
+performance.results.forEach((item, i) => emit(`result-${item.id}`, item.href, item.alt, narrow => result(item, narrow, TURN_FIRST + i * TURN)))
 emit('note', performance.href, performance.note, narrow => note(performance.note, narrow))
 
 cards.push([])
