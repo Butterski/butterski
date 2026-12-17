@@ -67,6 +67,20 @@ const FIRST_HOLD = 3.4
 const RUNS = 5
 const STOP = RUNS * CYCLE + 1
 
+// The inline style of an element that shows for a part of each cycle, from `start` seconds on.
+// A negative delay puts the element inside its cycle at load: it does not wait in its base style.
+// The count of iterations is a fraction, so that every element ends at `stop`.
+function loop(start, cycle, stop) {
+  const delay = start % cycle - cycle
+  return `animation-delay:${+delay.toFixed(3)}s;animation-iteration-count:${+((stop - delay) / cycle).toFixed(4)}`
+}
+
+// Chrome stops the repaint of an image in a page when its next change is seconds away: with
+// only steps of visibility, the figure stayed on its first view (measured in Chrome 160 with a
+// hold of 3.4 s; a change every 0.5 s did not stop). This animation of an element that is
+// not drawn keeps the image active for `seconds`.
+const keepAlive = seconds => `<defs><rect width="1" height="1"><animate attributeName="x" from="0" to="1" dur="1s" repeatCount="${seconds}"/></rect></defs>`
+
 // The lit cells of each view, cropped to a common box and centered in it.
 function ditherViews() {
   const draw = createForms({ size: GRID, scale: 47, steps: 130 })
@@ -128,23 +142,15 @@ function figure(views, cell, place) {
     css += `.v${i}{animation-name:v${i}${i < VIEWS.length - 1 ? ';visibility:hidden' : ''}}`
       + `@keyframes v${i}{0%{visibility:visible}${shown}%,to{visibility:hidden}}`
     levels.forEach((d, level) => {
-      // A negative delay puts every path inside its cycle at load: no path waits in its base style.
-      // The count of iterations is a fraction, so that every path ends at the same instant.
-      const delay = (start + level * step) % CYCLE - CYCLE
-      if (d) paths += `<path class="v v${i}" style="animation-delay:${+delay.toFixed(3)}s;animation-iteration-count:${+((STOP - delay) / CYCLE).toFixed(4)}" d="${d}"/>`
+      if (d) paths += `<path class="v v${i}" style="${loop(start + level * step, CYCLE, STOP)}" d="${d}"/>`
     })
     start += VIEWS[i][4]
   })
-  // Chrome stops the repaint of an image in a page when its next change is seconds away: with
-  // only the steps above, the figure stayed on its first view (measured in Chrome 160 with a
-  // hold of 3.4 s; a change every 0.5 s did not stop). This animation of an element that is
-  // not drawn keeps the image active until the end.
-  const keepAlive = `<defs><rect width="1" height="1"><animate attributeName="x" from="0" to="1" dur="1s" repeatCount="${STOP}"/></rect></defs>`
   return {
     width,
     height,
     css,
-    body: `${keepAlive}<g transform="translate(${round(x)} ${round(y)}) scale(${+cell.toFixed(4)})" fill="none" stroke="${color.signal}">${paths}</g>`,
+    body: `${keepAlive(STOP)}<g transform="translate(${round(x)} ${round(y)}) scale(${+cell.toFixed(4)})" fill="none" stroke="${color.signal}">${paths}</g>`,
   }
 }
 
@@ -263,9 +269,70 @@ function result(item, narrow) {
   return svg({ width, height: 102, sheet, css: pair.css, body: DITHER + body, title: item.alt })
 }
 
+// The `out` line of a project row shows one output after the other, then the whole list again.
+// A line dissolves into the ground and the next one out of it, dot by dot in the order of the
+// dither matrix. Nothing moves, so the loop is the same for visitors who ask for reduced motion.
+// The rows take turns. Where animation does not run at all, a row shows its whole list.
+const OUT_STEP = 0.035 // seconds per dither level
+const OUT_DISSOLVE = LEVELS * OUT_STEP // seconds for a line to go, and as many for the next to come
+const OUT_VIEW = 1.7 // seconds from the change to one output to the change to the next
+const OUT_GAP = 0.5 // seconds between the end of one row and the start of the next
+const OUT_HOLD = 3 // seconds at the start of a cycle with every list complete
+// The animation ends after this many cycles and one more second, with every list complete.
+const OUT_RUNS = 4
+
+// The second of the cycle at which each project row starts, and the length of the cycle.
+function turns(items) {
+  let cycle = OUT_HOLD
+  const starts = items.map(item => {
+    const start = cycle
+    cycle += OUT_DISSOLVE * 2 + item.outputs.length * OUT_VIEW + OUT_GAP
+    return round(start)
+  })
+  return { starts, cycle: round(cycle) }
+}
+
+// The `in` and `out` lines of a project row. `y` is the baseline of the first line.
+function conversion(sheet, item, { start, cycle }, { x, y, gap, labelWidth, right }) {
+  const style = sans(13, color.ink)
+  const left = x + labelWidth
+  const list = item.outputs.join(', ')
+  fit(item.input, style, right - left)
+  fit(list, style, right - left)
+  const stop = round(OUT_RUNS * cycle + 1)
+  const percent = seconds => `${+(seconds / cycle * 100).toFixed(4)}%`
+  const view = (name, text, from) => `<g class="${name}" style="${loop(from, cycle, stop)}">${sheet.text(text, left, y + gap, style)}</g>`
+  // A text shows from the step in which the first dot goes to the step in which the last dot
+  // comes. In the step between, the dots cover the line and no text is under them: at some
+  // display scales the dots leave seams.
+  const change = start + OUT_DISSOLVE
+  const views = item.outputs.map((text, i) => view('o', text, change + i * OUT_VIEW)).join('')
+    + view('l', list, change + item.outputs.length * OUT_VIEW)
+  // The dots that cover the line have the color of the ground: 2px, as in the bars. A dot is a
+  // dash of a line, so the dots of one dither level are two dashed lines over a line of text.
+  const width = Math.ceil(measure(list, style) / 2) * 2 + 4
+  let dots = ''
+  BAYER.forEach((levels, row) => levels.forEach((level, column) => {
+    const length = width - column * 2
+    dots += `<path class="c" style="${loop(start + level * OUT_STEP, cycle, stop)}" d="M${left - 2 + column * 2} ${y + gap - 11 + row * 2}h${length}m${-length} 8h${length}"/>`
+  }))
+  // A dot comes at each change of the text and goes one dissolve later.
+  const changes = Array.from({ length: item.outputs.length + 1 }, (_, i) => i * OUT_VIEW)
+  return {
+    // Without animation the dots and the single outputs do not show.
+    css: `.c,.o,.l{animation:${cycle}s step-end}.c,.o{visibility:hidden}.c{animation-name:c}.o{animation-name:o}.l{animation-name:l}`
+      + `@keyframes c{${changes.map(percent).join()}{visibility:visible}${changes.map(time => percent(time + OUT_DISSOLVE)).join()},to{visibility:hidden}}`
+      + `@keyframes o{0%{visibility:visible}${percent(OUT_VIEW - OUT_STEP)},to{visibility:hidden}}`
+      + `@keyframes l{0%{visibility:visible}${percent(cycle - item.outputs.length * OUT_VIEW - OUT_STEP)},to{visibility:hidden}}`,
+    body: keepAlive(stop) + sheet.text('in', x, y - 0.5, mono(10.5)) + sheet.text(item.input, left, y, style)
+      + sheet.text('out', x, y + gap - 0.5, mono(10.5)) + views
+      + `<g fill="none" stroke="${color.ground}" stroke-width="2" stroke-dasharray="2 6">${dots}</g>`,
+  }
+}
+
 // A project row: the name and what the project does, what goes in and what comes out, and one
-// fact with its basis. The words for in and out are the states of `comparison`.
-function project(item, narrow) {
+// fact with its basis. `turn` is the start of the row in the cycle of the outputs.
+function project(item, narrow, turn) {
   const sheet = new Sheet()
   const width = narrow ? NARROW : WIDE
   const pad = narrow ? 22 : 36
@@ -280,9 +347,9 @@ function project(item, narrow) {
   let body = rule(width, pad)
   if (narrow) {
     const lines = wrap(item.does, width - pad * 2, sans(13))
-    const flowY = 56 + lines.length * 18 + 6
-    const flow = comparison(sheet, item, { x: pad, y: flowY, gap: 18, labelWidth: 34, numberRight: width - pad })
-    const valueY = flowY + 18 + 46
+    const flowY = 66 + lines.length * 18
+    const flow = conversion(sheet, item, turn, { x: pad, y: flowY, gap: 18, labelWidth: 34, right: width - pad })
+    const valueY = flowY + 60
     body += sheet.text(item.name, pad, 34, name)
       + lines.map((line, i) => sheet.text(line, pad, 56 + i * 18, sans(13))).join('')
       + flow.body
@@ -290,13 +357,13 @@ function project(item, narrow) {
       + (item.unit ? sheet.text(item.unit, pad + measure(item.value, value) + 8, valueY, unit) : '')
       + sheet.text(item.basis, pad, valueY + 22, sans(13))
       + sheet.text(item.repo, pad, valueY + 44, sans(13, color.signal))
-    return svg({ width, height: valueY + 66, sheet, body, title: item.alt })
+    return svg({ width, height: valueY + 66, sheet, css: flow.css, body, title: item.alt })
   }
   const lines = wrap(item.does, 290, sans(13))
   if (lines.length > 2) throw new Error(`The text of "${item.id}" needs more than two lines.`)
   const right = width - pad
   // The three columns share their baselines: 42, 64 and 82. The middle column is that of `result`.
-  const flow = comparison(sheet, item, { x: 346, y: 38, gap: 22, labelWidth: 54, numberRight: 600 })
+  const flow = conversion(sheet, item, turn, { x: 346, y: 42, gap: 22, labelWidth: 54, right: 600 })
   body += sheet.text(item.name, pad, 42, name)
     + lines.map((line, i) => sheet.text(line, pad, 64 + i * 18, sans(13))).join('')
     + flow.body
@@ -304,7 +371,7 @@ function project(item, narrow) {
     + (item.unit ? sheet.text(item.unit, right, 42, { ...unit, anchor: 'end' }) : '')
     + sheet.text(item.basis, right, 64, { ...sans(13), anchor: 'end' })
     + sheet.text(item.repo, right, 82, { ...sans(13, color.signal), anchor: 'end' })
-  return svg({ width, height: 106, sheet, body, title: item.alt })
+  return svg({ width, height: 106, sheet, css: flow.css, body, title: item.alt })
 }
 
 function note(text, narrow) {
@@ -347,7 +414,8 @@ emit('note', performance.href, performance.note, narrow => note(performance.note
 
 cards.push([])
 emit('projects', projects.href, projects.heading, narrow => heading(projects.heading, narrow, true))
-for (const item of projects.items) emit(`project-${item.id}`, `https://github.com/${item.repo}`, item.alt, narrow => project(item, narrow))
+const { starts, cycle } = turns(projects.items)
+projects.items.forEach((item, i) => emit(`project-${item.id}`, `https://github.com/${item.repo}`, item.alt, narrow => project(item, narrow, { start: starts[i], cycle })))
 emit('projects-note', projects.href, projects.note, narrow => note(projects.note, narrow))
 
 const START = '<!-- panel: tools/build.mjs writes this block from tools/data.mjs -->'

@@ -90,8 +90,10 @@ export const projects = {
       name: 'RayoPDF',
       // At most two lines beside the wide layout's other columns.
       does: 'Rebuilds headings, tables, code and formulas from the page layout. One 2.3 MB executable.',
-      // What goes in and what comes out.
-      states: [['in', 'PDF'], ['out', 'Markdown, JSON, HTML, text']],
+      // What goes in and what comes out. The row shows the outputs one after the other, then
+      // all of them in one line.
+      input: 'PDF',
+      outputs: ['Markdown', 'JSON', 'HTML', 'text'],
       value: '1.01',
       unit: 'ms',
       // What the value counts.
@@ -104,7 +106,8 @@ export const projects = {
       id: 'rayomd',
       name: 'RayoMD',
       does: 'Writes the PDF bytes itself: no browser, LaTeX or Pandoc. Typesets math and draws Mermaid.',
-      states: [['in', 'Markdown'], ['out', 'PDF, PDF/A-3b, PDF/UA-1']],
+      input: 'Markdown',
+      outputs: ['PDF', 'PDF/A-3b', 'PDF/UA-1'],
       value: '0.76',
       unit: 'ms',
       basis: 'short note, start to exit',
@@ -115,7 +118,8 @@ export const projects = {
       id: 'hlbuilder',
       name: 'HLBuilder',
       does: 'Visual homelab planner. Assigns addresses and sizes hardware for the services you run.',
-      states: [['in', 'a network drawn on a canvas'], ['out', 'addresses, hardware, config files']],
+      input: 'a network drawn on a canvas',
+      outputs: ['addresses', 'hardware', 'config files'],
       value: 'hlbldr.com',
       basis: 'hundreds of users',
       repo: `${owner}/homelab-builder`,
